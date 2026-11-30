@@ -591,6 +591,33 @@ function stageBytesAtPath(path, bytes) {
   state.module.FS.writeFile(path, bytes);
 }
 
+// Stage the ROM in MEMFS without copying it: the MEMFS node references the
+// same Uint8Array that state.romBytes holds. FS.writeFile would duplicate the
+// whole game (hundreds of MB to GBs), which crashes Safari on iPad.
+function stageRomWithoutCopy(path, bytes) {
+  const FS = state.module.FS;
+  ensureFsParentDirectory(path);
+  try {
+    const existing = FS.lookupPath(path).node;
+    if (existing && existing.contents === bytes) return;
+    FS.unlink(path);
+  } catch (_) {}
+  try {
+    FS.writeFile(path, new Uint8Array(0));
+    const node = FS.lookupPath(path).node;
+    if (!node || node.contents === undefined) throw new Error("not MEMFS");
+    node.contents = bytes;
+    node.usedBytes = bytes.length;
+  } catch (_) {
+    FS.writeFile(path, bytes);
+  }
+}
+
+function unstageRom(path) {
+  if (!path || !state.module) return;
+  try { state.module.FS.unlink(path); } catch (_) {}
+}
+
 function updateSdStatus(message = null) {
   if (message) {
     elements.sdStatusText.textContent = message;
@@ -667,11 +694,15 @@ async function selectRomBytes(
     unloadGame(false);
     await persistGameDirectories(true);
   }
+  if (state.romVirtualPath && state.romVirtualPath !== virtualPath) {
+    unstageRom(state.romVirtualPath);
+  }
+  state.romBytes = null;
   state.romFile = file;
   state.romBytes = bytes;
   state.romName = file.name;
   state.romVirtualPath = virtualPath;
-  state.romHash = await hashBytes(bytes);
+  state.romHash = await hashRomBytes(file.name, bytes);
   elements.romName.textContent = file.name;
   elements.metaRom.textContent = file.name;
   await refreshSlots();
@@ -1990,6 +2021,8 @@ async function loadCore() {
     state.module.getValue(infoPtr + 4, "*"),
   );
   elements.metaLibrary.textContent = `${libraryName} ${libraryVersion}`.trim();
+  // struct retro_system_info: name, version, extensions, bool need_fullpath
+  state.needFullpath = state.module.getValue(infoPtr + 12, "i8") !== 0;
   state.module._free(infoPtr);
   state.coreLoaded = true;
   setStatus("ready", "Core ready");
@@ -2011,6 +2044,25 @@ function autoLoadCore() {
   loadCore().catch((error) => {
     reportRuntimeFailure("Core load failed", error);
   });
+}
+
+// Hashing a whole multi-GB ROM blocks Safari and needs extra memory.
+// Use size + name + samples from start, middle and end instead (stable per game).
+async function hashRomBytes(name, bytes) {
+  const SAMPLE = 1024 * 1024;
+  if (bytes.length <= SAMPLE * 4) return hashBytes(bytes);
+  const mid = Math.floor(bytes.length / 2);
+  const parts = [
+    bytes.subarray(0, SAMPLE),
+    bytes.subarray(mid, mid + SAMPLE),
+    bytes.subarray(bytes.length - SAMPLE),
+  ];
+  const header = new TextEncoder().encode(`${bytes.length}:`);
+  const buf = new Uint8Array(header.length + SAMPLE * 3);
+  buf.set(header, 0);
+  let offset = header.length;
+  for (const part of parts) { buf.set(part, offset); offset += part.length; }
+  return "s1-" + (await hashBytes(buf));
 }
 
 async function hashBytes(bytes) {
@@ -2351,13 +2403,19 @@ async function loadStateFromSlot(slot) {
 function buildGameInfo(bytes, path) {
   const virtualPath = path || getDefaultRomVirtualPath(state.romName);
   const pathPtr = allocString(virtualPath);
-  stageBytesAtPath(virtualPath, bytes);
-  const dataPtr = state.module._malloc(bytes.length);
-  state.module.HEAPU8.set(bytes, dataPtr);
+  stageRomWithoutCopy(virtualPath, bytes);
+  // Azahar loads games from the path (need_fullpath). Copying the ROM into the
+  // WASM heap as well would permanently grow memory by the ROM size.
+  let dataPtr = 0;
+  if (!state.needFullpath) {
+    dataPtr = state.module._malloc(bytes.length);
+    if (!dataPtr) throw new Error("Nicht genug Speicher für die ROM");
+    state.module.HEAPU8.set(bytes, dataPtr);
+  }
   const infoPtr = state.module._malloc(16);
   state.module.setValue(infoPtr, pathPtr, "*");
   state.module.setValue(infoPtr + 4, dataPtr, "*");
-  state.module.setValue(infoPtr + 8, bytes.length, "i32");
+  state.module.setValue(infoPtr + 8, dataPtr ? bytes.length : 0, "i32");
   state.module.setValue(infoPtr + 12, 0, "*");
   return { infoPtr, dataPtr, pathPtr };
 }
@@ -2417,7 +2475,7 @@ async function bootGame() {
     return false;
   } finally {
     state.module._free(infoPtr);
-    state.module._free(dataPtr);
+    if (dataPtr) state.module._free(dataPtr);
     state.module._free(pathPtr);
   }
 }
@@ -2624,6 +2682,13 @@ elements.romInput.addEventListener("change", async (event) => {
     return;
   }
   try {
+    if (file.size > 1.5 * 1024 * 1024 * 1024) {
+      logLine(`Warnung: ${file.name} ist ${(file.size / 1073741824).toFixed(2)} GB groß – auf iPads mit 3 GB RAM kann Safari dabei abstürzen.`);
+    }
+    if (state.romBytes && !state.gameLoaded) {
+      unstageRom(state.romVirtualPath);
+      state.romBytes = null;
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
     await selectRomBytes(file, bytes);
     logLine(`Selected ROM ${file.name}`);
