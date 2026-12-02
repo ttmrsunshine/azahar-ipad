@@ -86,6 +86,8 @@
           <button type="button" class="ipad-item" id="ipad-resume">▶ Weiterspielen</button>
           <button type="button" class="ipad-item" id="ipad-save">💾 Spielstand speichern</button>
           <button type="button" class="ipad-item" id="ipad-sound">🔊 Ton: an</button>
+          <button type="button" class="ipad-item" id="ipad-cpu">⚡ CPU-Takt: Auto</button>
+          <p class="ipad-note" id="ipad-cpu-note">Weniger CPU-Takt = das iPad muss weniger rechnen. Viele schwere Spiele (z. B. Mario Kart 7, Pokémon) laufen mit 50 % deutlich schneller; manche ruckeln dann im Spiel selbst. Wird pro Spiel gemerkt.</p>
           <button type="button" class="ipad-item" id="ipad-cap">🎯 30-FPS-Modus: an</button>
           <button type="button" class="ipad-item" id="ipad-sharp">🔋 Bild: Akku sparen</button>
           <button type="button" class="ipad-item" id="ipad-mp">👥 Mit Freund spielen (WLAN)</button>
@@ -340,7 +342,8 @@
         const m = /([\d.]+)\s*(?:game\s*)?FPS/i.exec(text) || /([\d.]+)/.exec(text);
         live.hidden = !(simple && gameShown && menu.hidden && m);
         const sp = /([\d.]+)%\s*speed/i.exec(text);
-        if (m) live.textContent = `${Math.round(parseFloat(m[1]))} FPS` + (sp ? ` · ${Math.round(parseFloat(sp[1]))} %` : '');
+        const cpuP = window.AZ_IPAD_CPU_CLOCK;
+        if (m) live.textContent = `${Math.round(parseFloat(m[1]))} FPS` + (sp ? ` · ${Math.round(parseFloat(sp[1]))} % Tempo` : '') + (cpuP ? ` · CPU ${cpuP} %` : '');
     }, 300);
 
     // Menu: pauses the game while open (saves battery, nothing is missed).
@@ -394,6 +397,44 @@
         try { localStorage.setItem(CAP_KEY, cap30 ? '1' : '0'); } catch (_) {}
         window.AZ_FRAME_DIVIDER = cap30 ? 2 : 1;
         syncCap();
+
+    // ---- CPU clock per game ----
+    const CPU_KEY = 'ipad-cpu-clock';
+    const CPU_STEPS = [0, 75, 50, 35, 25];
+    function cpuMap() { try { return JSON.parse(localStorage.getItem(CPU_KEY) || '{}') || {}; } catch (_) { return {}; } }
+    function gameId() { return window.AzaharUI?.getProgramId?.() || ''; }
+    function cpuFor(id) { return id ? (cpuMap()[id] || 0) : 0; }
+    function syncCpu() {
+        const p = window.AZ_IPAD_CPU_CLOCK || 0;
+        $('ipad-cpu').textContent = p ? `⚡ CPU-Takt: ${p} %` : '⚡ CPU-Takt: Auto';
+    }
+    function applyCpu(p) {
+        const r = window.AzaharUI?.setCpuClockManual?.(p);
+        if (r === -1) window.AZ_IPAD_CPU_CLOCK = p;
+        syncCpu();
+    }
+    $('ipad-cpu').addEventListener('click', () => {
+        const cur = window.AZ_IPAD_CPU_CLOCK || 0;
+        const next = CPU_STEPS[(CPU_STEPS.indexOf(cur) + 1) % CPU_STEPS.length];
+        const id = gameId();
+        if (id) {
+            const m = cpuMap();
+            if (next) m[id] = next; else delete m[id];
+            try { localStorage.setItem(CPU_KEY, JSON.stringify(m)); } catch (_) {}
+        }
+        applyCpu(next);
+    });
+    syncCpu();
+    // Apply the remembered clock once the game is known.
+    let cpuApplied = false;
+    setInterval(() => {
+        if (cpuApplied || !window.AzaharUI?.isRunning?.()) return;
+        const id = gameId();
+        if (!id) return;
+        cpuApplied = true;
+        const p = cpuFor(id);
+        if (p) { applyCpu(p); window.AzaharUI?.log?.(`CPU-Takt für dieses Spiel: ${p} %`); }
+    }, 1000);
     });
     syncCap();
         window.dispatchEvent(new Event('resize'));

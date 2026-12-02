@@ -1746,6 +1746,8 @@ void main() { frag_color = vec4(1.0); }`);
     // Called with each FPS sample (every ~500 ms) at 1x speed.
     function tuneCpuClock(now, gameFps, speed) {
         if (!cpuClock.enabled || !wasmModule._azahar_set_cpu_clock) return;
+        // iPad edition: a clock chosen by hand for this game wins over the automatic one.
+        if (window.AZ_IPAD_CPU_CLOCK > 0) return;
         // Speed deficits are intended while fast-forwarding or while Local Play paces
         // this console; leave the clock alone then.
         if (selectedFastForward !== 1 || (window.AzaharNetplay?.speedPermille ?? 1000) < 1000) {
@@ -2323,6 +2325,16 @@ void main() { frag_color = vec4(1.0); }`);
         // The current game as another session can reopen it: a library URL or a picked file.
         getPlayableSource: () => ({ url: romRecoveryUrl, file: romRecoveryFile, name: romName,
             renderer: isWebGL2Artifact ? 'webgl2' : 'software' }),
+        // iPad edition: pin the emulated CPU clock (10-100 %), or 0 for automatic.
+        setCpuClockManual: percent => {
+            const p = Math.round(Number(percent) || 0);
+            window.AZ_IPAD_CPU_CLOCK = p > 0 ? Math.max(10, Math.min(100, p)) : 0;
+            if (!initialized || !wasmModule?._azahar_set_cpu_clock) return -1;
+            cpuClock.pending = null;
+            cpuClock.slowSamples = cpuClock.fastSamples = 0;
+            setCpuClock(window.AZ_IPAD_CPU_CLOCK || 100);
+            return cpuClock.percent;
+        },
         getCpuClock: () => ({ enabled: cpuClock.enabled, percent: cpuClock.percent,
             changes: cpuClock.changes, refFps: cpuClock.refFps }),
         getCpuJit: () => ({ ...readCpuJitStats(), titleReason: cpuJit.titleReason,
