@@ -1,0 +1,1437 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080a10" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Azahar Web</title>
+    <link rel="icon" href="./azahar.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Sora:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+
+      body {
+        font-family: "Sora", sans-serif;
+        background: #000;
+        color: #e8e8e8;
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      body.embed #boot-screen {
+        display: none;
+      }
+
+      body.embed #app {
+        opacity: 1;
+      }
+
+      body.embed .bottom-bar {
+        display: none;
+      }
+
+      body.embed canvas {
+        transform: none;
+        max-width: 100%;
+        max-height: 100%;
+      }
+
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        background: #000;
+        z-index: 200;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #boot-logo {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 24px;
+        opacity: 0;
+        animation:
+          bIn 0.9s ease 0.2s forwards,
+          bOut 0.7s ease 2.3s forwards;
+      }
+
+      #boot-logo img {
+        width: 92px;
+        height: 92px;
+        object-fit: contain;
+        animation: glow 2.5s ease infinite;
+      }
+
+      @keyframes glow {
+        0%,
+        100% {
+          filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.1));
+        }
+        50% {
+          filter: drop-shadow(0 0 44px rgba(255, 255, 255, 0.28));
+        }
+      }
+
+      #boot-logo span {
+        font-weight: 700;
+        font-size: 36px;
+        letter-spacing: 0.2em;
+        color: #fff;
+        text-transform: uppercase;
+      }
+
+      #boot-credit {
+        position: absolute;
+        font-family:
+          Comic Sans MS,
+          cursive,
+          sans-serif;
+        font-size: 13px;
+        color: #4d4d4d;
+        letter-spacing: 0.1em;
+        opacity: 0;
+        animation:
+          bIn 0.6s ease 3.3s forwards,
+          bOut 0.5s ease 4.5s forwards;
+      }
+
+      @keyframes bIn {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes bOut {
+        from {
+          opacity: 1;
+          transform: translateY(0);
+        }
+        to {
+          opacity: 0;
+          transform: translateY(-8px);
+        }
+      }
+
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        opacity: 0;
+        transition: opacity 0.6s ease;
+      }
+
+      #app.visible {
+        opacity: 1;
+      }
+
+      canvas {
+        max-width: 100vw;
+        max-height: 100vh;
+        width: auto;
+        height: auto;
+        aspect-ratio: 400 / 480;
+        image-rendering: pixelated;
+        background: #000;
+        display: block;
+        transform: scale(1.6);
+      }
+
+      #screen {
+        position: relative;
+        z-index: 1;
+      }
+
+      #screen-software {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        z-index: 2;
+        pointer-events: none;
+        transform: translate(-50%, -50%) scale(1.6);
+      }
+
+      #empty-state {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        pointer-events: none;
+        color: rgba(235, 240, 255, 0.76);
+        font-family: "Sora", sans-serif;
+        font-size: 13px;
+        line-height: 1.6;
+        letter-spacing: 0.02em;
+        text-transform: none;
+        text-align: center;
+        padding: 24px;
+        max-width: 520px;
+        margin: auto;
+      }
+
+      #empty-state svg {
+        opacity: 0.1;
+      }
+
+      #runtime-panel {
+        position: fixed;
+        top: 18px;
+        right: 18px;
+        width: min(520px, calc(100vw - 36px));
+        max-height: min(60vh, 520px);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 14px;
+        border: 1px solid rgba(255, 77, 77, 0.28);
+        border-radius: 8px;
+        background: rgba(16, 6, 6, 0.96);
+        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+        z-index: 40;
+      }
+
+      #runtime-panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      #runtime-panel-title {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: #ffb3b3;
+        text-transform: uppercase;
+      }
+
+      #runtime-panel-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      .runtime-btn {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(255, 255, 255, 0.04);
+        color: rgba(255, 255, 255, 0.88);
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-family: "DM Mono", monospace;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .runtime-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
+
+      #runtime-summary {
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.92);
+      }
+
+      #runtime-details {
+        margin: 0;
+        padding: 10px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.04);
+        color: rgba(255, 255, 255, 0.78);
+        font-family: "DM Mono", monospace;
+        font-size: 11px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        overflow: auto;
+      }
+
+      #touch-controls {
+        display: none;
+      }
+
+      .mobile-button-label {
+        display: none;
+      }
+
+      .bottom-bar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 58px;
+        display: flex;
+        align-items: center;
+        padding: 0 12px;
+        gap: 3px;
+        background: linear-gradient(
+          to top,
+          rgba(0, 0, 0, 0.8) 0%,
+          transparent 100%
+        );
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        z-index: 10;
+      }
+
+      body:hover .bottom-bar,
+      .bottom-bar:hover,
+      .bottom-bar:focus-within {
+        opacity: 1;
+      }
+
+      .bar-sep {
+        width: 1px;
+        height: 16px;
+        background: rgba(255, 255, 255, 0.07);
+        margin: 0 4px;
+        flex-shrink: 0;
+      }
+
+      .bar-spacer {
+        flex: 1;
+      }
+
+      .core-indicator {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 6px;
+      }
+
+      .core-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #2a2a2a;
+        transition:
+          background 0.3s,
+          box-shadow 0.3s;
+        flex-shrink: 0;
+      }
+      .core-dot.ok {
+        background: #3ddc84;
+        box-shadow: 0 0 0 3px rgba(61, 220, 132, 0.18);
+      }
+      .core-dot.warn {
+        background: #f0a53a;
+        box-shadow: 0 0 0 3px rgba(240, 165, 58, 0.18);
+      }
+      .core-dot.err {
+        background: #ff4d4d;
+        box-shadow: 0 0 0 3px rgba(255, 77, 77, 0.18);
+      }
+
+      .core-status-text {
+        font-family: "DM Mono", monospace;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.25);
+        letter-spacing: 0.05em;
+      }
+
+      .fps-label {
+        font-family: "DM Mono", monospace;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.22);
+        letter-spacing: 0.06em;
+        padding: 0 4px;
+      }
+
+      .icon-btn {
+        position: relative;
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.45);
+        width: 36px;
+        height: 36px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition:
+          background 0.15s,
+          color 0.15s;
+        flex-shrink: 0;
+      }
+
+      .icon-btn:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+      }
+
+      .icon-btn:disabled {
+        opacity: 0.2;
+        cursor: default;
+      }
+
+      .icon-btn svg {
+        pointer-events: none;
+      }
+
+      .icon-btn::after {
+        content: attr(data-tip);
+        position: absolute;
+        bottom: calc(100% + 8px);
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(10, 10, 10, 0.92);
+        color: rgba(255, 255, 255, 0.85);
+        font-family: "Sora", sans-serif;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        padding: 5px 9px;
+        border-radius: 5px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+      }
+
+      .icon-btn:hover:not(:disabled)::after {
+        opacity: 1;
+      }
+
+      .icon-btn.rom-label {
+        width: auto;
+        padding: 0 10px;
+        gap: 0;
+        cursor: pointer;
+      }
+
+      #drop-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.78);
+        backdrop-filter: blur(6px);
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.2s;
+      }
+
+      #drop-overlay.active {
+        opacity: 1;
+        pointer-events: all;
+      }
+
+      #drop-inner {
+        border: 1.5px dashed rgba(255, 255, 255, 0.18);
+        border-radius: 14px;
+        padding: 52px 72px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        color: rgba(255, 255, 255, 0.35);
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        font-family: "DM Mono", monospace;
+      }
+
+      #drop-inner svg {
+        opacity: 0.3;
+      }
+
+      .software-keyboard {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: rgba(0, 0, 0, 0.85);
+        backdrop-filter: blur(10px);
+      }
+
+      .software-keyboard-panel {
+        width: min(100%, 460px);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 10px;
+        background: #0f0f0f;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .software-keyboard-panel strong {
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+
+      #software-keyboard-hint {
+        color: rgba(255, 255, 255, 0.3);
+        font-size: 12px;
+        font-family: "DM Mono", monospace;
+        margin-top: 5px;
+      }
+
+      .software-keyboard-error {
+        border: 1px solid rgba(255, 80, 80, 0.22);
+        background: rgba(255, 80, 80, 0.07);
+        color: #ffb3b3;
+        border-radius: 6px;
+        padding: 9px 12px;
+        font-size: 12px;
+        font-family: "DM Mono", monospace;
+        line-height: 1.5;
+      }
+
+      .software-keyboard-field {
+        width: 100%;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 6px;
+        background: #070707;
+        color: #e8e8e8;
+        font-family: "DM Mono", monospace;
+        font-size: 13px;
+        padding: 10px 12px;
+        resize: vertical;
+        min-height: 42px;
+      }
+
+      .software-keyboard-field:focus {
+        outline: none;
+        border-color: rgba(255, 255, 255, 0.18);
+      }
+
+      .software-keyboard-buttons {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .software-keyboard-buttons button {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.06);
+        color: #e8e8e8;
+        border-radius: 6px;
+        padding: 7px 18px;
+        font-family: "Sora", sans-serif;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        letter-spacing: 0.03em;
+        transition: background 0.15s;
+      }
+
+      .software-keyboard-buttons button:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+      input[type="file"] {
+        display: none;
+      }
+
+
+      .panel-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 180;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+        background: rgba(0,0,0,.78);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+      }
+      .panel-overlay[hidden] { display: none !important; }
+      .panel-card {
+        width: min(620px, 100%);
+        max-height: min(82dvh, 760px);
+        overflow: auto;
+        padding: 18px;
+        border: 1px solid rgba(255,255,255,.14);
+        border-radius: 16px;
+        background: #111722;
+        color: #eef3fb;
+        box-shadow: 0 22px 70px rgba(0,0,0,.55);
+        font-family: "Sora", sans-serif;
+      }
+      .panel-header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+      .panel-header h2 { margin:0 0 6px; font-size:19px; }
+      .panel-header p { margin:0; max-width:480px; color:rgba(235,242,255,.65); font-size:12px; line-height:1.5; }
+      .panel-close { width:38px; height:38px; border:0; border-radius:10px; color:white; background:rgba(255,255,255,.1); font-size:26px; }
+      .panel-actions { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+      .panel-action { display:inline-flex; align-items:center; justify-content:center; min-height:40px; border:1px solid rgba(255,255,255,.14); border-radius:9px; padding:8px 12px; background:rgba(255,255,255,.07); color:#f6f8fc; font:600 12px "Sora",sans-serif; text-decoration:none; cursor:pointer; }
+      .panel-action.primary { background:#244b78; border-color:#376ba4; }
+      .panel-action:disabled { opacity:.35; }
+      .file-action { cursor:pointer; }
+      .save-slot-grid { display:grid; grid-template-columns:1fr; gap:8px; }
+      .slot { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px; border:1px solid rgba(255,255,255,.1); border-radius:10px; background:rgba(255,255,255,.035); }
+      .slot strong { min-width:52px; font-size:12px; }
+      .slot time { flex:1 1 110px; color:rgba(235,242,255,.55); font-size:11px; }
+      .slot button { min-height:34px; border:1px solid rgba(255,255,255,.13); border-radius:8px; padding:6px 10px; background:rgba(255,255,255,.07); color:#f3f6fc; font:600 11px "Sora",sans-serif; }
+      .slot button:disabled { opacity:.35; }
+      .panel-footnote, .panel-info { color:rgba(235,242,255,.65); font-size:11px; line-height:1.55; }
+      .panel-label { display:block; margin:12px 0 7px; font-size:12px; font-weight:700; }
+      .panel-select { width:100%; min-height:44px; border:1px solid rgba(255,255,255,.18); border-radius:9px; padding:8px 12px; background:#0a0f17; color:#fff; font:13px "Sora",sans-serif; }
+      .panel-info { margin-top:16px; padding:11px; border-radius:9px; background:rgba(255,255,255,.05); }
+      .panel-info code { color:#b7d6ff; }
+      @media (max-width: 520px) { .panel-card { padding:14px; } .panel-action { flex:1 1 calc(50% - 8px); } }
+
+      /* Touch-first layout for iPad/iPhone browsers */
+      @media (hover: none) and (pointer: coarse) {
+        body {
+          height: 100dvh;
+          min-height: 100dvh;
+          background: #05070b;
+        }
+
+        #app {
+          height: 100dvh;
+          padding-top: calc(58px + env(safe-area-inset-top));
+          padding-bottom: calc(174px + env(safe-area-inset-bottom));
+          align-items: center;
+          justify-content: center;
+        }
+
+        #app canvas {
+          transform: none;
+          max-width: calc(100vw - 12px);
+          max-height: calc(100dvh - 252px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+          width: auto;
+          height: auto;
+          object-fit: contain;
+          image-rendering: auto;
+          touch-action: none;
+        }
+
+        #app #screen-software {
+          transform: translate(-50%, -50%);
+          max-width: calc(100vw - 12px);
+          max-height: calc(100dvh - 252px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        }
+
+        .bottom-bar {
+          top: env(safe-area-inset-top);
+          bottom: auto;
+          height: 54px;
+          padding: 6px 8px;
+          gap: 4px;
+          overflow-x: auto;
+          overflow-y: hidden;
+          white-space: nowrap;
+          opacity: 1;
+          background: rgba(8, 10, 16, 0.96);
+          border-bottom: 1px solid rgba(255,255,255,0.08);
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+        }
+
+        .bottom-bar::-webkit-scrollbar { display: none; }
+
+        .mobile-button-label {
+          display: inline;
+          font: 600 10px/1 "Sora", sans-serif;
+          letter-spacing: 0.01em;
+        }
+
+        .rom-select-btn, #boot-game {
+          width: auto;
+          min-width: 64px;
+          padding: 0 8px;
+          gap: 5px;
+        }
+
+        .icon-btn {
+          min-width: 40px;
+          min-height: 40px;
+          width: 40px;
+          height: 40px;
+          border-radius: 10px;
+          touch-action: manipulation;
+        }
+
+        .core-indicator { padding: 0 5px; }
+        .core-status-text { font-size: 10px; }
+        .bar-sep { margin: 0 2px; }
+        .fps-label { font-size: 10px; }
+
+        #empty-state {
+          color: rgba(235, 240, 255, 0.82);
+          font-size: 14px;
+          text-transform: none;
+          letter-spacing: 0;
+        }
+
+        /* ---- DS-Player-style overlay controls ---- */
+        #touch-controls {
+          display: block;
+          position: fixed;
+          z-index: 20;
+          left: 0; right: 0;
+          top: calc(58px + env(safe-area-inset-top));
+          bottom: 0;
+          pointer-events: none;
+          touch-action: none;
+          -webkit-user-select: none;
+          user-select: none;
+        }
+        #touch-controls[hidden] { display: none !important; }
+        #touch-controls .tc-cluster,
+        #touch-controls .tc-center { position: absolute; pointer-events: auto; touch-action: none; }
+
+        .touch-btn {
+          appearance: none;
+          display: inline-flex; align-items: center; justify-content: center;
+          border: 0;
+          background: rgba(185, 205, 230, 0.78);
+          color: #1e2633;
+          font: 500 30px/1 -apple-system, "Helvetica Neue", Arial, sans-serif;
+          border-radius: 50%;
+          width: 76px; height: 76px;
+          padding: 0;
+          touch-action: none;
+          -webkit-user-select: none; user-select: none;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .touch-btn.pressed { background: rgba(120, 165, 225, 0.95); transform: scale(0.95); }
+
+        .tc-shoulders { display: flex; gap: 8px; }
+        .tc-right .tc-shoulders { justify-content: flex-end; }
+        .tc-shoulder { width: 120px; height: 48px; border-radius: 4px; font-size: 30px; }
+        .tc-shoulder.tc-z { width: 64px; font-size: 18px; }
+
+        .tc-main { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+
+        #circle-pad {
+          position: relative;
+          width: 150px; height: 150px; flex: 0 0 150px;
+          border-radius: 50%;
+          background: rgba(185, 205, 230, 0.18);
+          border: 2px solid rgba(185, 205, 230, 0.35);
+          touch-action: none;
+        }
+        #circle-knob {
+          position: absolute; left: 50%; top: 50%;
+          width: 76px; height: 76px;
+          transform: translate(-50%, -50%);
+          border-radius: 50%;
+          background: rgba(185, 205, 230, 0.85);
+          pointer-events: none;
+        }
+
+        .touch-dpad {
+          position: relative;
+          display: grid;
+          grid-template-columns: repeat(3, 46px);
+          grid-template-rows: repeat(3, 46px);
+          touch-action: none;
+        }
+        .touch-dpad .touch-btn {
+          width: 46px; height: 46px; border-radius: 6px; font-size: 18px; pointer-events: none;
+        }
+        .touch-dpad [data-dir="4"] { grid-column: 2; grid-row: 1; }
+        .touch-dpad [data-dir="6"] { grid-column: 1; grid-row: 2; }
+        .touch-dpad [data-dir="7"] { grid-column: 3; grid-row: 2; }
+        .touch-dpad [data-dir="5"] { grid-column: 2; grid-row: 3; }
+
+        .touch-face { position: relative; width: 220px; height: 210px; }
+        .touch-face .touch-btn { position: absolute; font-size: 42px; width: 84px; height: 84px; }
+        .touch-face [data-button="9"] { left: 68px; top: 0; }
+        .touch-face [data-button="1"] { left: 0; top: 63px; }
+        .touch-face [data-button="8"] { right: 0; top: 63px; }
+        .touch-face [data-button="0"] { left: 68px; bottom: 0; }
+
+        .tc-center { display: flex; gap: 22px; left: 50%; transform: translateX(-50%); }
+        .touch-small { width: 56px; height: 34px; border-radius: 4px; font-size: 18px; }
+
+        /* Landscape: screen centered, controls on both sides (like DS Player) */
+        @media (orientation: landscape) {
+          #app {
+            padding-top: calc(58px + env(safe-area-inset-top));
+            padding-bottom: env(safe-area-inset-bottom);
+          }
+          #app canvas, #app #screen-software {
+            max-height: calc(100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            max-width: calc(100vw - 470px);
+          }
+          .tc-cluster { top: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: 225px;
+            display: flex; flex-direction: column; justify-content: space-between; }
+          .tc-left { left: calc(8px + env(safe-area-inset-left)); }
+          .tc-right { right: calc(8px + env(safe-area-inset-right)); }
+          .tc-main { flex: 1; justify-content: center; }
+          .tc-center { bottom: calc(10px + env(safe-area-inset-bottom)); }
+        }
+
+        /* Portrait: screen on top, big controls below */
+        @media (orientation: portrait) {
+          #app {
+            padding-top: calc(58px + env(safe-area-inset-top));
+            padding-bottom: calc(330px + env(safe-area-inset-bottom));
+            justify-content: flex-start;
+          }
+          #app canvas, #app #screen-software {
+            max-height: calc(100dvh - 396px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            max-width: calc(100vw - 12px);
+          }
+          .tc-cluster { bottom: calc(14px + env(safe-area-inset-bottom)); height: 310px;
+            display: flex; flex-direction: column; justify-content: space-between; }
+          .tc-left { left: 10px; }
+          .tc-right { right: 10px; }
+          .tc-left .tc-main { flex-direction: row; align-items: flex-end; gap: 16px; }
+          .tc-center { bottom: calc(24px + env(safe-area-inset-bottom)); }
+        }
+        @media (orientation: portrait) and (max-width: 700px) {
+          .touch-btn { width: 60px; height: 60px; }
+          .touch-face { width: 180px; height: 172px; }
+          .touch-face .touch-btn { width: 66px; height: 66px; font-size: 32px; }
+          .touch-face [data-button="9"], .touch-face [data-button="0"] { left: 57px; }
+          .touch-face [data-button="1"], .touch-face [data-button="8"] { top: 53px; }
+          .tc-left .tc-main { flex-direction: column; align-items: center; gap: 8px; }
+          #circle-pad { width: 120px; height: 120px; flex-basis: 120px; }
+          .touch-dpad { grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 36px); }
+          .touch-dpad .touch-btn { width: 36px; height: 36px; }
+          .tc-shoulder { width: 80px; } .tc-shoulder.tc-z { width: 50px; }
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+      }
+
+    </style>
+  </head>
+  <body>
+  <div
+    id="controls-modal"
+    style="
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 150;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(10px);
+      align-items: center;
+      justify-content: center;
+    "
+  >
+    <div
+      style="
+        background: #0f0f0f;
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 12px;
+        padding: 24px;
+        width: min(100%, 420px);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      "
+    >
+      <div
+        style="
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        "
+      >
+        <span style="font-weight: 700; font-size: 15px; letter-spacing: 0.05em"
+          >Controls</span
+        >
+        <button
+          id="controls-close"
+          style="
+            appearance: none;
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.4);
+            cursor: pointer;
+            font-size: 20px;
+            line-height: 1;
+            padding: 0;
+          "
+        >
+          ×
+        </button>
+      </div>
+      <div
+        id="controls-list"
+        style="display: flex; flex-direction: column; gap: 8px"
+      ></div>
+      <div
+        style="
+          font-family: &quot;DM Mono&quot;, monospace;
+          font-size: 11px;
+          color: rgba(255, 255, 255, 0.2);
+        "
+      >
+        click a binding then press a key to remap
+      </div>
+    </div>
+  </div>
+    <div id="boot-screen">
+      <div id="boot-logo">
+        <img src="./azahar.png" alt="Azahar" />
+        <span>Azahar Web</span>
+      </div>
+      <div id="boot-credit">ported by sexyplankton</div>
+    </div>
+
+    <div id="app">
+      <canvas id="screen" width="400" height="480"></canvas>
+      <canvas
+        id="screen-software"
+        width="400"
+        height="480"
+        hidden
+        aria-hidden="true"
+      ></canvas>
+
+      <div id="empty-state">Der Emulator wird geladen …<br />Danach oben auf „ROM wählen“ tippen und eine entschlüsselte 3DS-Datei auswählen.</div>
+
+      <div id="runtime-panel" hidden>
+        <div id="runtime-panel-header">
+          <div id="runtime-panel-title">Runtime Crash</div>
+          <div id="runtime-panel-actions">
+            <button class="runtime-btn" id="runtime-copy" type="button">
+              Copy
+            </button>
+            <button class="runtime-btn" id="runtime-dismiss" type="button">
+              Dismiss
+            </button>
+          </div>
+        </div>
+        <div id="runtime-summary">Waiting for details…</div>
+        <pre id="runtime-details"></pre>
+      </div>
+
+      <div id="software-keyboard" class="software-keyboard" hidden>
+        <form id="software-keyboard-form" class="software-keyboard-panel">
+          <div>
+            <strong>keyboard</strong>
+            <div id="software-keyboard-hint"></div>
+          </div>
+          <div
+            id="software-keyboard-error"
+            class="software-keyboard-error"
+            hidden
+          ></div>
+          <input
+            id="software-keyboard-input"
+            class="software-keyboard-field"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <textarea
+            id="software-keyboard-textarea"
+            class="software-keyboard-field"
+            rows="4"
+            hidden
+          ></textarea>
+          <div
+            id="software-keyboard-buttons"
+            class="software-keyboard-buttons"
+          ></div>
+        </form>
+      </div>
+    </div>
+
+
+    <div id="save-manager-modal" class="panel-overlay" hidden aria-hidden="true">
+      <section class="panel-card" role="dialog" aria-modal="true" aria-labelledby="save-manager-title">
+        <header class="panel-header">
+          <div><h2 id="save-manager-title">Speicherstände</h2><p>Diese Speicherstände gehören zu genau dieser Spieldatei und bleiben in diesem Safari-Browser.</p></div>
+          <button class="panel-close" id="save-manager-close" type="button" aria-label="Schließen">×</button>
+        </header>
+        <div class="panel-actions">
+          <button class="panel-action primary" id="quick-save" type="button" disabled>Schnellspeichern (Slot 1)</button>
+          <button class="panel-action" id="quick-load" type="button" disabled>Schnellladen (Slot 1)</button>
+          <button class="panel-action" id="export-state" type="button" disabled>Save-State exportieren</button>
+          <label class="panel-action file-action" for="import-state">Save-State importieren</label>
+        </div>
+        <div id="slot-grid" class="save-slot-grid"></div>
+        <p class="panel-footnote">Auto-Save läuft ungefähr alle 2 Minuten. Trotzdem regelmäßig exportieren: Safari kann lokale Browserdaten löschen. Die normalen Spielstände werden zusätzlich in IndexedDB gesichert.</p>
+      </section>
+    </div>
+
+    <div id="settings-modal" class="panel-overlay" hidden aria-hidden="true">
+      <section class="panel-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <header class="panel-header">
+          <div><h2 id="settings-title">Grafik & Leistung</h2><p>Für dein iPad 9 lieber mit 1x starten. Höhere Auflösung kostet spürbar mehr Leistung.</p></div>
+          <button class="panel-close" id="settings-close" type="button" aria-label="Schließen">×</button>
+        </header>
+        <label class="panel-label" for="graphics-profile">Grafikprofil</label>
+        <select id="graphics-profile" class="panel-select">
+          <option value="turbo">Turbo – 1x + Hardware-Shader + CPU 50 % (empfohlen)</option>
+          <option value="performance">Leistung – 1x + Hardware-Shader + CPU 100 %</option>
+          <option value="balanced">Kompatibel – 1x, Shader auf der CPU (langsam)</option>
+          <option value="quality">Bildqualität – 2x + Hardware-Shader</option>
+        </select>
+        <p id="graphics-notice" class="panel-footnote">1x ist die native 3DS-Auflösung. 2x ist schärfer, kann aber auf dem iPad 9 ruckeln.</p>
+        <div class="panel-info"><strong>Hinweis:</strong> Der Grafikpfad wird beim Laden des Cores gewählt. Wenn du zwischen WebGL und Software wechseln willst, ändere die URL: <code>?renderer=software</code> ist ein Notfalltest und normalerweise langsamer. Danach Seite neu laden.</div>
+      </section>
+    </div>
+
+    <div id="touch-controls" hidden aria-label="3DS-Touch-Steuerung">
+      <div class="tc-cluster tc-left">
+        <div class="tc-shoulders">
+          <button class="touch-btn tc-shoulder" type="button" data-button="10" aria-label="L">L</button>
+          <button class="touch-btn tc-shoulder tc-z" type="button" data-button="12" aria-label="ZL">ZL</button>
+        </div>
+        <div class="tc-main">
+          <div id="circle-pad" aria-label="Circle Pad">
+            <div id="circle-knob"></div>
+          </div>
+          <div class="touch-dpad" aria-label="Steuerkreuz">
+            <span class="touch-btn" data-dir="4">▲</span>
+            <span class="touch-btn" data-dir="6">◀</span>
+            <span class="touch-btn" data-dir="7">▶</span>
+            <span class="touch-btn" data-dir="5">▼</span>
+          </div>
+        </div>
+      </div>
+      <div class="tc-cluster tc-right">
+        <div class="tc-shoulders">
+          <button class="touch-btn tc-shoulder tc-z" type="button" data-button="13" aria-label="ZR">ZR</button>
+          <button class="touch-btn tc-shoulder" type="button" data-button="11" aria-label="R">R</button>
+        </div>
+        <div class="tc-main">
+          <div class="touch-face" aria-label="ABXY-Tasten">
+            <button class="touch-btn" type="button" data-button="9" aria-label="X">X</button>
+            <button class="touch-btn" type="button" data-button="1" aria-label="Y">Y</button>
+            <button class="touch-btn" type="button" data-button="8" aria-label="A">A</button>
+            <button class="touch-btn" type="button" data-button="0" aria-label="B">B</button>
+          </div>
+        </div>
+      </div>
+      <div class="tc-center">
+        <button class="touch-btn touch-small" type="button" data-button="2" aria-label="Select">SE</button>
+        <button class="touch-btn touch-small" type="button" data-button="3" aria-label="Start">ST</button>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="core-indicator">
+        <div class="core-dot" id="core-dot"></div>
+        <span class="core-status-text" id="core-status-text">waiting</span>
+      </div>
+
+      <div class="bar-sep"></div>
+
+      <button class="icon-btn" id="load-core" data-tip="Load Core" aria-label="Core laden" title="Core laden">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M8 2v8M5 8l3 3 3-3M2 13h12"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+
+      <label class="icon-btn rom-select-btn" data-tip="ROM wählen" aria-label="ROM wählen" title="Entschlüsselte 3DS-Datei wählen (.3ds, .cci, .cxi, .app)" style="cursor: pointer">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <rect
+            x="2"
+            y="2"
+            width="12"
+            height="12"
+            rx="2.5"
+            stroke="currentColor"
+            stroke-width="1.4"
+          />
+          <path
+            d="M6 8h4M8 6v4"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span class="mobile-button-label">ROM</span>
+        <input
+          id="rom-input"
+          type="file"
+          accept=".3ds,.cci,.zcci,.cxi,.zcxi,.app"
+        />
+      </label>
+
+      <label
+        class="icon-btn"
+        data-tip="Homebrew (.3dsx)"
+        style="cursor: pointer"
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M8 2L2 6v8h12V6L8 2z"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M6 14v-4h4v4"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <input
+          id="sd-import-files"
+          type="file"
+          accept=".3dsx,.z3dsx,.elf,.axf"
+          multiple
+        />
+      </label>
+
+      <input id="sd-import-folder" type="file" webkitdirectory hidden />
+      <div id="sd-status-text" hidden></div>
+
+      <button class="icon-btn" id="boot-game" data-tip="Starten" aria-label="Spiel starten" title="Spiel starten" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M4.5 3l8 5-8 5V3z" fill="currentColor" />
+        </svg>
+        <span class="mobile-button-label">Start</span>
+      </button>
+
+      <div class="bar-sep"></div>
+
+      <button
+        class="icon-btn"
+        id="save-state-btn"
+        data-tip="Speicherstände"
+        aria-label="Speicherstände"
+        title="Speicherstände öffnen"
+        disabled
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M2 2h9l3 3v9H2V2z"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+          <rect
+            x="5"
+            y="2"
+            width="4"
+            height="3.5"
+            stroke="currentColor"
+            stroke-width="1.2"
+          />
+          <rect
+            x="3.5"
+            y="8"
+            width="9"
+            height="4.5"
+            rx="1"
+            stroke="currentColor"
+            stroke-width="1.2"
+          />
+        </svg>
+        <span class="mobile-button-label">Saves</span>
+      </button>
+
+      <button class="icon-btn" id="reset-core" data-tip="Reset" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M3 8a5 5 0 108-4.58"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          />
+          <path
+            d="M11 3.5L8.5 1M11 3.5L8.5 6"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+
+      <button class="icon-btn" id="stop-core" data-tip="Stop" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <rect
+            x="3.5"
+            y="3.5"
+            width="9"
+            height="9"
+            rx="1.5"
+            fill="currentColor"
+          />
+        </svg>
+      </button>
+
+      <button class="icon-btn" id="unload-game" data-tip="Unload Game" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M8 14V6M5 9l3-3 3 3M2 13h12"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+
+      <button class="icon-btn" id="settings-btn" data-tip="Grafik & Leistung" aria-label="Grafik und Leistung">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M6.4 1.6h3.2l.4 1.8 1.4.8 1.7-.6 1.6 2.8-1.3 1.2v1.6l1.3 1.2-1.6 2.8-1.7-.6-1.4.8-.4 1.8H6.4L6 13.4l-1.4-.8-1.7.6-1.6-2.8 1.3-1.2V7.6L1.3 6.4 2.9 3.6l1.7.6L6 3.4l.4-1.8Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+          <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.1"/>
+        </svg>
+        <span class="mobile-button-label">Grafik</span>
+      </button>
+
+      <button class="icon-btn" id="controls-btn" data-tip="Controls">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <rect
+            x="1.5"
+            y="4"
+            width="13"
+            height="8"
+            rx="2"
+            stroke="currentColor"
+            stroke-width="1.4"
+          />
+          <path
+            d="M5 8h2M6 7v2M10.5 8h.01M12 8h.01"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+
+      <div class="bar-spacer"></div>
+
+      <span class="fps-label" id="meta-fps"></span>
+
+      <div class="bar-sep"></div>
+
+      <button class="icon-btn" id="fullscreen-btn" data-tip="Fullscreen">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M1.5 1.5H5M1.5 1.5V5M14.5 1.5H11M14.5 1.5V5M1.5 14.5H5M1.5 14.5V11M14.5 14.5H11M14.5 14.5V11"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+    </div>
+
+    <div id="drop-overlay">
+      <div id="drop-inner">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+          <path
+            d="M20 6v20M12 18l8 8 8-8M6 32h28"
+            stroke="#fff"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        drop save state to load
+      </div>
+    </div>
+
+    <input id="import-state" type="file" accept=".state,.bin" />
+    <pre id="log" hidden></pre>
+    <div id="rom-name" hidden><span></span></div>
+    <div id="meta-library" hidden></div>
+    <div id="meta-rom" hidden></div>
+    <div id="meta-state-size" hidden></div>
+    <div id="meta-frame" hidden></div>
+    <div id="core-status" class="status" hidden></div>
+
+    <script>
+      const DEFAULT_KEYMAP = [
+        { action: "B", code: "KeyA" },
+        { action: "Y", code: "KeyQ" },
+        { action: "Select", code: "Space" },
+        { action: "Start", code: "Enter" },
+        { action: "Up", code: "ArrowUp" },
+        { action: "Down", code: "ArrowDown" },
+        { action: "Left", code: "ArrowLeft" },
+        { action: "Right", code: "ArrowRight" },
+        { action: "A", code: "KeyZ" },
+        { action: "X", code: "KeyS" },
+        { action: "L", code: "KeyW" },
+        { action: "R", code: "ShiftRight" },
+      ];
+
+      let saved = null;
+      try {
+        saved = JSON.parse(window.localStorage.getItem("azahar-keymap-v2") || "null");
+      } catch (error) {
+        console.warn("Keyboard mapping storage is unavailable; using defaults.", error);
+      }
+      const currentMap = saved || DEFAULT_KEYMAP.map((e) => ({ ...e }));
+
+      function keyLabel(code) {
+        return code
+          .replace("Key", "")
+          .replace("Arrow", "")
+          .replace("Digit", "")
+          .replace("ShiftRight", "R-Shift");
+      }
+
+      function renderControls() {
+        const list = document.getElementById("controls-list");
+        list.innerHTML = "";
+        currentMap.forEach((entry, i) => {
+          const row = document.createElement("div");
+          row.style.cssText =
+            "display:flex;align-items:center;justify-content:space-between;gap:12px;";
+          const label = document.createElement("span");
+          label.style.cssText =
+            "font-size:13px;font-weight:600;letter-spacing:0.04em;width:80px;";
+          label.textContent = entry.action;
+          const btn = document.createElement("button");
+          btn.style.cssText =
+            'font-family:"DM Mono",monospace;font-size:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#e8e8e8;border-radius:6px;padding:6px 14px;cursor:pointer;min-width:110px;transition:border-color 0.15s;';
+          btn.textContent = keyLabel(entry.code);
+          btn.addEventListener("click", () => {
+            btn.textContent = "...";
+            btn.style.borderColor = "rgba(255,255,255,0.35)";
+            const handler = (e) => {
+              e.preventDefault();
+              currentMap[i].code = e.code;
+              try {
+                window.localStorage.setItem("azahar-keymap-v2", JSON.stringify(currentMap));
+              } catch (error) {
+                console.warn("Could not save keyboard mapping.", error);
+              }
+              window.__applyKeymap?.(currentMap);
+              renderControls();
+              window.removeEventListener("keydown", handler);
+            };
+            window.addEventListener("keydown", handler);
+          });
+          row.append(label, btn);
+          list.appendChild(row);
+        });
+      }
+
+      document.getElementById("controls-btn").addEventListener("click", () => {
+        const m = document.getElementById("controls-modal");
+        m.style.display = "flex";
+        renderControls();
+      });
+
+      document
+        .getElementById("controls-close")
+        .addEventListener("click", () => {
+          document.getElementById("controls-modal").style.display = "none";
+        });
+
+      window.__applyKeymap = function (map) {
+        if (!window.__keymapRef) return;
+        window.__keymapRef.clear();
+        map.forEach(({ action, code }, i) => window.__keymapRef.set(code, i));
+      };
+    </script>
+
+    <script>
+      const boot = document.getElementById("boot-screen");
+      const app = document.getElementById("app");
+      const embedMode =
+        new URLSearchParams(window.location.search).get("embed") === "1";
+
+      if (embedMode) {
+        document.body.classList.add("embed");
+        app.classList.add("visible");
+        boot.remove();
+      } else {
+        setTimeout(() => {
+          boot.style.transition = "opacity 0.6s ease";
+          boot.style.opacity = "0";
+          app.classList.add("visible");
+          setTimeout(() => boot.remove(), 650);
+        }, 5100);
+      }
+
+      document
+        .getElementById("fullscreen-btn")
+        .addEventListener("click", () => {
+          if (!document.fullscreenElement)
+            document.documentElement.requestFullscreen();
+          else document.exitFullscreen();
+        });
+
+      const dropOverlay = document.getElementById("drop-overlay");
+
+      window.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dropOverlay.classList.add("active");
+      });
+      dropOverlay.addEventListener("dragleave", (e) => {
+        if (!dropOverlay.contains(e.relatedTarget))
+          dropOverlay.classList.remove("active");
+      });
+      dropOverlay.addEventListener("dragover", (e) => e.preventDefault());
+      dropOverlay.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropOverlay.classList.remove("active");
+        const file = e.dataTransfer.files[0];
+        if (!file) return;
+        const input = document.getElementById("import-state");
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+
+      const coreDot = document.getElementById("core-dot");
+      const coreText = document.getElementById("core-status-text");
+
+      const coreStatusStub = document.getElementById("core-status");
+      Object.defineProperty(coreStatusStub, "className", {
+        set(val) {
+          this._cn = val;
+          const kind = val.replace("status", "").trim();
+          const map = { ready: "ok", error: "err", "": "warn" };
+          coreDot.className = "core-dot " + (map[kind] ?? kind);
+        },
+        get() {
+          return this._cn || "status";
+        },
+        configurable: true,
+      });
+    </script>
+
+    <script src="./app.js?v=perf2"></script>
+  </body>
+</html>

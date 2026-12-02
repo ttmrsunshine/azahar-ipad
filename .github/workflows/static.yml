@@ -33,6 +33,13 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      # GitHub Pages lets Safari keep files for 10 minutes; stamp this commit on
+      # every script so a reload never mixes old and new files.
+      - name: Stamp scripts with this deploy
+        run: |
+          build="${GITHUB_SHA::12}"
+          sed -i -E "s#(<script src=\")(azahar[a-z0-9_]*\.js)(\")#\1\2?v=${build}\3#g" index.html index_webgl2.html split.html
+          grep -c "?v=${build}" index.html
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

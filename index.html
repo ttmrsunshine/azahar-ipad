@@ -1,1437 +1,1719 @@
-<!doctype html>
-<html lang="de">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#080a10" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Azahar Web</title>
-    <link rel="icon" href="./azahar.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Sora:wght@400;600;700&display=swap"
-      rel="stylesheet"
-    />
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" type="image/svg+xml" href="./app-icon.svg">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Azahar Web — Nintendo 3DS Emulator</title>
+    <script>
+        // split.html runs each console in a frame of this page (?seat=N); only its screen shows.
+        if (new URLSearchParams(location.search).has('seat') && window.parent !== window) {
+            document.documentElement.classList.add('split-seat');
+            // The engine sizes its worker pools from the processor count. Give each of the
+            // page's ?seats=N consoles its share (one core stays with the shared main
+            // thread), so their spinning raster workers do not compete for every core.
+            // ?cores=N sets the count directly.
+            const query = new URLSearchParams(location.search);
+            const seats = Number(query.get('seats')) || 2;
+            const cores = Number(query.get('cores')) ||
+                Math.max(2, Math.floor(((navigator.hardwareConcurrency || 4) - 1) / seats));
+            try {
+                Object.defineProperty(navigator, 'hardwareConcurrency', {value: cores, configurable: true});
+            } catch (_) { /* keep the real count */ }
+        }
+    </script>
     <style>
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-      }
-      [hidden] {
-        display: none !important;
-      }
-
-      body {
-        font-family: "Sora", sans-serif;
-        background: #000;
-        color: #e8e8e8;
-        height: 100vh;
-        height: 100dvh;
-        overflow: hidden;
-        overscroll-behavior: none;
-        -webkit-tap-highlight-color: transparent;
-        -webkit-user-select: none;
-        user-select: none;
-      }
-
-      body.embed #boot-screen {
-        display: none;
-      }
-
-      body.embed #app {
-        opacity: 1;
-      }
-
-      body.embed .bottom-bar {
-        display: none;
-      }
-
-      body.embed canvas {
-        transform: none;
-        max-width: 100%;
-        max-height: 100%;
-      }
-
-      #boot-screen {
-        position: fixed;
-        inset: 0;
-        background: #000;
-        z-index: 200;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      #boot-logo {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 24px;
-        opacity: 0;
-        animation:
-          bIn 0.9s ease 0.2s forwards,
-          bOut 0.7s ease 2.3s forwards;
-      }
-
-      #boot-logo img {
-        width: 92px;
-        height: 92px;
-        object-fit: contain;
-        animation: glow 2.5s ease infinite;
-      }
-
-      @keyframes glow {
-        0%,
-        100% {
-          filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.1));
-        }
-        50% {
-          filter: drop-shadow(0 0 44px rgba(255, 255, 255, 0.28));
-        }
-      }
-
-      #boot-logo span {
-        font-weight: 700;
-        font-size: 36px;
-        letter-spacing: 0.2em;
-        color: #fff;
-        text-transform: uppercase;
-      }
-
-      #boot-credit {
-        position: absolute;
-        font-family:
-          Comic Sans MS,
-          cursive,
-          sans-serif;
-        font-size: 13px;
-        color: #4d4d4d;
-        letter-spacing: 0.1em;
-        opacity: 0;
-        animation:
-          bIn 0.6s ease 3.3s forwards,
-          bOut 0.5s ease 4.5s forwards;
-      }
-
-      @keyframes bIn {
-        from {
-          opacity: 0;
-          transform: translateY(8px);
-        }
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
-      }
-      @keyframes bOut {
-        from {
-          opacity: 1;
-          transform: translateY(0);
-        }
-        to {
-          opacity: 0;
-          transform: translateY(-8px);
-        }
-      }
-
-      #app {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        position: relative;
-        opacity: 0;
-        transition: opacity 0.6s ease;
-      }
-
-      #app.visible {
-        opacity: 1;
-      }
-
-      canvas {
-        max-width: 100vw;
-        max-height: 100vh;
-        width: auto;
-        height: auto;
-        aspect-ratio: 400 / 480;
-        image-rendering: pixelated;
-        background: #000;
-        display: block;
-        transform: scale(1.6);
-      }
-
-      #screen {
-        position: relative;
-        z-index: 1;
-      }
-
-      #screen-software {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        z-index: 2;
-        pointer-events: none;
-        transform: translate(-50%, -50%) scale(1.6);
-      }
-
-      #empty-state {
-        position: absolute;
-        inset: 0;
-        z-index: 3;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 16px;
-        pointer-events: none;
-        color: rgba(235, 240, 255, 0.76);
-        font-family: "Sora", sans-serif;
-        font-size: 13px;
-        line-height: 1.6;
-        letter-spacing: 0.02em;
-        text-transform: none;
-        text-align: center;
-        padding: 24px;
-        max-width: 520px;
-        margin: auto;
-      }
-
-      #empty-state svg {
-        opacity: 0.1;
-      }
-
-      #runtime-panel {
-        position: fixed;
-        top: 18px;
-        right: 18px;
-        width: min(520px, calc(100vw - 36px));
-        max-height: min(60vh, 520px);
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        padding: 14px;
-        border: 1px solid rgba(255, 77, 77, 0.28);
-        border-radius: 8px;
-        background: rgba(16, 6, 6, 0.96);
-        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
-        z-index: 40;
-      }
-
-      #runtime-panel-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-      }
-
-      #runtime-panel-title {
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        color: #ffb3b3;
-        text-transform: uppercase;
-      }
-
-      #runtime-panel-actions {
-        display: flex;
-        gap: 8px;
-      }
-
-      .runtime-btn {
-        appearance: none;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(255, 255, 255, 0.04);
-        color: rgba(255, 255, 255, 0.88);
-        border-radius: 6px;
-        padding: 6px 10px;
-        font-family: "DM Mono", monospace;
-        font-size: 11px;
-        cursor: pointer;
-      }
-
-      .runtime-btn:hover {
-        background: rgba(255, 255, 255, 0.1);
-      }
-
-      #runtime-summary {
-        font-size: 13px;
-        color: rgba(255, 255, 255, 0.92);
-      }
-
-      #runtime-details {
-        margin: 0;
-        padding: 10px;
-        border-radius: 6px;
-        background: rgba(255, 255, 255, 0.04);
-        color: rgba(255, 255, 255, 0.78);
-        font-family: "DM Mono", monospace;
-        font-size: 11px;
-        line-height: 1.55;
-        white-space: pre-wrap;
-        overflow: auto;
-      }
-
-      #touch-controls {
-        display: none;
-      }
-
-      .mobile-button-label {
-        display: none;
-      }
-
-      .bottom-bar {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        height: 58px;
-        display: flex;
-        align-items: center;
-        padding: 0 12px;
-        gap: 3px;
-        background: linear-gradient(
-          to top,
-          rgba(0, 0, 0, 0.8) 0%,
-          transparent 100%
-        );
-        opacity: 0;
-        transition: opacity 0.3s ease;
-        z-index: 10;
-      }
-
-      body:hover .bottom-bar,
-      .bottom-bar:hover,
-      .bottom-bar:focus-within {
-        opacity: 1;
-      }
-
-      .bar-sep {
-        width: 1px;
-        height: 16px;
-        background: rgba(255, 255, 255, 0.07);
-        margin: 0 4px;
-        flex-shrink: 0;
-      }
-
-      .bar-spacer {
-        flex: 1;
-      }
-
-      .core-indicator {
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        padding: 0 6px;
-      }
-
-      .core-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: #2a2a2a;
-        transition:
-          background 0.3s,
-          box-shadow 0.3s;
-        flex-shrink: 0;
-      }
-      .core-dot.ok {
-        background: #3ddc84;
-        box-shadow: 0 0 0 3px rgba(61, 220, 132, 0.18);
-      }
-      .core-dot.warn {
-        background: #f0a53a;
-        box-shadow: 0 0 0 3px rgba(240, 165, 58, 0.18);
-      }
-      .core-dot.err {
-        background: #ff4d4d;
-        box-shadow: 0 0 0 3px rgba(255, 77, 77, 0.18);
-      }
-
-      .core-status-text {
-        font-family: "DM Mono", monospace;
-        font-size: 11px;
-        color: rgba(255, 255, 255, 0.25);
-        letter-spacing: 0.05em;
-      }
-
-      .fps-label {
-        font-family: "DM Mono", monospace;
-        font-size: 11px;
-        color: rgba(255, 255, 255, 0.22);
-        letter-spacing: 0.06em;
-        padding: 0 4px;
-      }
-
-      .icon-btn {
-        position: relative;
-        appearance: none;
-        border: none;
-        background: transparent;
-        color: rgba(255, 255, 255, 0.45);
-        width: 36px;
-        height: 36px;
-        border-radius: 6px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition:
-          background 0.15s,
-          color 0.15s;
-        flex-shrink: 0;
-      }
-
-      .icon-btn:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.1);
-        color: #fff;
-      }
-
-      .icon-btn:disabled {
-        opacity: 0.2;
-        cursor: default;
-      }
-
-      .icon-btn svg {
-        pointer-events: none;
-      }
-
-      .icon-btn::after {
-        content: attr(data-tip);
-        position: absolute;
-        bottom: calc(100% + 8px);
-        left: 50%;
-        transform: translateX(-50%);
-        background: rgba(10, 10, 10, 0.92);
-        color: rgba(255, 255, 255, 0.85);
-        font-family: "Sora", sans-serif;
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        white-space: nowrap;
-        padding: 5px 9px;
-        border-radius: 5px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.15s ease;
-      }
-
-      .icon-btn:hover:not(:disabled)::after {
-        opacity: 1;
-      }
-
-      .icon-btn.rom-label {
-        width: auto;
-        padding: 0 10px;
-        gap: 0;
-        cursor: pointer;
-      }
-
-      #drop-overlay {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.78);
-        backdrop-filter: blur(6px);
-        z-index: 50;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.2s;
-      }
-
-      #drop-overlay.active {
-        opacity: 1;
-        pointer-events: all;
-      }
-
-      #drop-inner {
-        border: 1.5px dashed rgba(255, 255, 255, 0.18);
-        border-radius: 14px;
-        padding: 52px 72px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 14px;
-        color: rgba(255, 255, 255, 0.35);
-        font-size: 13px;
-        letter-spacing: 0.08em;
-        font-family: "DM Mono", monospace;
-      }
-
-      #drop-inner svg {
-        opacity: 0.3;
-      }
-
-      .software-keyboard {
-        position: fixed;
-        inset: 0;
-        z-index: 100;
-        display: grid;
-        place-items: center;
-        padding: 20px;
-        background: rgba(0, 0, 0, 0.85);
-        backdrop-filter: blur(10px);
-      }
-
-      .software-keyboard-panel {
-        width: min(100%, 460px);
-        border: 1px solid rgba(255, 255, 255, 0.07);
-        border-radius: 10px;
-        background: #0f0f0f;
-        padding: 20px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-
-      .software-keyboard-panel strong {
-        font-size: 15px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-      }
-
-      #software-keyboard-hint {
-        color: rgba(255, 255, 255, 0.3);
-        font-size: 12px;
-        font-family: "DM Mono", monospace;
-        margin-top: 5px;
-      }
-
-      .software-keyboard-error {
-        border: 1px solid rgba(255, 80, 80, 0.22);
-        background: rgba(255, 80, 80, 0.07);
-        color: #ffb3b3;
-        border-radius: 6px;
-        padding: 9px 12px;
-        font-size: 12px;
-        font-family: "DM Mono", monospace;
-        line-height: 1.5;
-      }
-
-      .software-keyboard-field {
-        width: 100%;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 6px;
-        background: #070707;
-        color: #e8e8e8;
-        font-family: "DM Mono", monospace;
-        font-size: 13px;
-        padding: 10px 12px;
-        resize: vertical;
-        min-height: 42px;
-      }
-
-      .software-keyboard-field:focus {
-        outline: none;
-        border-color: rgba(255, 255, 255, 0.18);
-      }
-
-      .software-keyboard-buttons {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-
-      .software-keyboard-buttons button {
-        appearance: none;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        background: rgba(255, 255, 255, 0.06);
-        color: #e8e8e8;
-        border-radius: 6px;
-        padding: 7px 18px;
-        font-family: "Sora", sans-serif;
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-        letter-spacing: 0.03em;
-        transition: background 0.15s;
-      }
-
-      .software-keyboard-buttons button:hover {
-        background: rgba(255, 255, 255, 0.12);
-      }
-
-      input[type="file"] {
-        display: none;
-      }
-
-
-      .panel-overlay {
-        position: fixed;
-        inset: 0;
-        z-index: 180;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
-        background: rgba(0,0,0,.78);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-      }
-      .panel-overlay[hidden] { display: none !important; }
-      .panel-card {
-        width: min(620px, 100%);
-        max-height: min(82dvh, 760px);
-        overflow: auto;
-        padding: 18px;
-        border: 1px solid rgba(255,255,255,.14);
-        border-radius: 16px;
-        background: #111722;
-        color: #eef3fb;
-        box-shadow: 0 22px 70px rgba(0,0,0,.55);
-        font-family: "Sora", sans-serif;
-      }
-      .panel-header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
-      .panel-header h2 { margin:0 0 6px; font-size:19px; }
-      .panel-header p { margin:0; max-width:480px; color:rgba(235,242,255,.65); font-size:12px; line-height:1.5; }
-      .panel-close { width:38px; height:38px; border:0; border-radius:10px; color:white; background:rgba(255,255,255,.1); font-size:26px; }
-      .panel-actions { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
-      .panel-action { display:inline-flex; align-items:center; justify-content:center; min-height:40px; border:1px solid rgba(255,255,255,.14); border-radius:9px; padding:8px 12px; background:rgba(255,255,255,.07); color:#f6f8fc; font:600 12px "Sora",sans-serif; text-decoration:none; cursor:pointer; }
-      .panel-action.primary { background:#244b78; border-color:#376ba4; }
-      .panel-action:disabled { opacity:.35; }
-      .file-action { cursor:pointer; }
-      .save-slot-grid { display:grid; grid-template-columns:1fr; gap:8px; }
-      .slot { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px; border:1px solid rgba(255,255,255,.1); border-radius:10px; background:rgba(255,255,255,.035); }
-      .slot strong { min-width:52px; font-size:12px; }
-      .slot time { flex:1 1 110px; color:rgba(235,242,255,.55); font-size:11px; }
-      .slot button { min-height:34px; border:1px solid rgba(255,255,255,.13); border-radius:8px; padding:6px 10px; background:rgba(255,255,255,.07); color:#f3f6fc; font:600 11px "Sora",sans-serif; }
-      .slot button:disabled { opacity:.35; }
-      .panel-footnote, .panel-info { color:rgba(235,242,255,.65); font-size:11px; line-height:1.55; }
-      .panel-label { display:block; margin:12px 0 7px; font-size:12px; font-weight:700; }
-      .panel-select { width:100%; min-height:44px; border:1px solid rgba(255,255,255,.18); border-radius:9px; padding:8px 12px; background:#0a0f17; color:#fff; font:13px "Sora",sans-serif; }
-      .panel-info { margin-top:16px; padding:11px; border-radius:9px; background:rgba(255,255,255,.05); }
-      .panel-info code { color:#b7d6ff; }
-      @media (max-width: 520px) { .panel-card { padding:14px; } .panel-action { flex:1 1 calc(50% - 8px); } }
-
-      /* Touch-first layout for iPad/iPhone browsers */
-      @media (hover: none) and (pointer: coarse) {
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-          height: 100dvh;
-          min-height: 100dvh;
-          background: #05070b;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 16px;
+            position: relative;
+            isolation: isolate;
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            opacity: .18;
+            background-image: repeating-linear-gradient(45deg, rgba(137,180,250,.12) 0 1px, transparent 1px 4px),
+                              repeating-linear-gradient(-45deg, rgba(0,0,0,.18) 0 1px, transparent 1px 4px);
+            background-size: 4px 4px;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 16px;
+        }
+        header h1 { font-size: 1.5rem; color: #ff6b6b; }
+        header p { font-size: 0.85rem; color: #888; }
+
+        .main-layout {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--widget-gap, 16px);
+            max-width: 2400px;
+            width: 100%;
+            justify-content: center;
+            align-items: flex-start;
+        }
+        .canvas-panel {
+            flex: 0 0 804px;
+            min-width: 400px;
+            /* 800px drawable area plus the 2px border on each side gives the
+               native 400px buffer an exact 2x scale on desktop. */
+            max-width: 804px;
+            width: 100%;
+            text-align: center;
+            position: relative;
+        }
+        canvas {
+            border: 2px solid #333;
+            border-radius: 4px;
+            background: #000;
+            width: 100%;
+            /* Preserve the native 3DS pixels when the 400x480 dual-screen
+               image is enlarged. This matches the known-good gameplay capture
+               and avoids browser filtering that blurs HUD and control text. */
+            image-rendering: pixelated;
+        }
+        /* Widget grid: as many columns of at least --widget-w as fit. Widgets
+           span 1+ columns and keep their own height, so a tall widget never
+           stretches its row neighbours; dense packing back-fills the gaps. */
+        .controls-panel {
+            --widget-w: 260px;
+            --widget-gap: 12px;
+            flex: 1 1 calc(var(--widget-w) * 2 + var(--widget-gap));
+            min-width: 0;
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--widget-w)), 1fr));
+            grid-auto-flow: row dense;
+            /* Masonry: rows are 4px units and each widget spans as many as its
+               height needs (set by azahar_layout.js), so short widgets pack
+               under each other instead of leaving holes. */
+            grid-auto-rows: 4px;
+            column-gap: var(--widget-gap);
+            row-gap: 0;
+            align-items: start;
+            align-content: start;
+        }
+        .main-layout.widgets-below .controls-panel { flex-basis: 100%; }
+        @media (max-width: 840px) {
+            .canvas-panel {
+                flex: 1 1 auto;
+                max-width: 100%;
+            }
+        }
+        .card {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 16px;
+            min-width: 0;
+            overflow-wrap: break-word;
+            box-shadow: inset 1px 1px 0 rgba(183,207,255,.12),
+                        inset -1px -1px 0 rgba(0,0,0,.45), 0 5px 14px rgba(0,0,0,.2);
+        }
+        /* Reusable raised surface treatment for the app's mixed widgets. */
+        .active-download-card, .library-section, .library-table-container,
+        .save-entry, .log-box, .renderer-select, .library-select, .library-input,
+        .filter-pill, .btn, .file-label, canvas {
+            box-shadow: inset 1px 1px 0 rgba(183,207,255,.12),
+                        inset -1px -1px 0 rgba(0,0,0,.38);
+        }
+        .card h2 {
+            font-size: 1rem;
+            margin-bottom: 10px;
+            color: #e94560;
+            border-bottom: 1px solid #0f3460;
+            padding-bottom: 6px;
         }
 
-        #app {
-          height: 100dvh;
-          padding-top: calc(58px + env(safe-area-inset-top));
-          padding-bottom: calc(174px + env(safe-area-inset-bottom));
-          align-items: center;
-          justify-content: center;
+        /* ── Widgets ─────────────────────────────────────────────── */
+        .controls-panel > .card { position: relative; display: flex; flex-direction: column; }
+        .controls-panel > .card.has-fixed-height { overflow: auto; }
+        .controls-panel > .card.is-collapsed { height: auto !important; overflow: hidden; }
+        .controls-panel > .card.is-collapsed > :not(h2) { display: none !important; }
+        .controls-panel > .card.is-collapsed > h2 { margin-bottom: 0; border-bottom: 0; padding-bottom: 0; }
+        .controls-panel > .card > h2 {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: grab;
+            user-select: none;
+            flex: none;
+        }
+        .widget-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .widget-tools { display: flex; gap: 3px; flex: none; opacity: .35; transition: opacity .2s; }
+        .card:hover .widget-tools, .widget-tools:focus-within { opacity: 1; }
+        @media (pointer: coarse) { .widget-tools { opacity: .8; } }
+        .widget-tool {
+            width: 22px;
+            height: 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: 1px solid #0f3460;
+            border-radius: 4px;
+            background: #0d1730;
+            color: #c9d4ea;
+            font-size: .72rem;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .widget-tool:hover, .widget-tool:focus-visible { border-color: #e94560; color: #fff; }
+        .widget-resize {
+            position: absolute;
+            right: 2px;
+            bottom: 2px;
+            width: 14px;
+            height: 14px;
+            cursor: nwse-resize;
+            touch-action: none;
+            opacity: .45;
+            background: linear-gradient(135deg, transparent 0 45%, #89b4fa 45% 52%, transparent 52% 65%,
+                                        #89b4fa 65% 72%, transparent 72%);
+        }
+        .widget-resize:hover { opacity: 1; }
+        .card.is-collapsed .widget-resize { display: none; }
+        .card.is-dragging { opacity: .45; outline: 2px dashed #e94560; }
+        .card.is-drop-target { outline: 2px solid #89b4fa; outline-offset: 2px; }
+        .card.is-resizing { outline: 2px dashed #89b4fa; outline-offset: 2px; }
+
+        /* Hamburger + layout drawer */
+        header { position: relative; width: 100%; max-width: 2400px; padding: 0 46px; }
+        .menu-toggle {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 38px;
+            height: 34px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 5px;
+            padding: 0 9px;
+            border: 1px solid #0f3460;
+            border-radius: 6px;
+            background: #16213e;
+            cursor: pointer;
+        }
+        .menu-toggle span { display: block; height: 2px; background: #e0e0e0; border-radius: 1px; }
+        .menu-toggle:hover, .menu-toggle[aria-expanded="true"] { border-color: #e94560; }
+        .layout-menu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 900;
+            width: min(340px, 100vw);
+            overflow-y: auto;
+            padding: 16px;
+            background: #16213e;
+            border-right: 1px solid #0f3460;
+            box-shadow: 6px 0 24px rgba(0,0,0,.5);
+        }
+        .layout-menu[hidden], .layout-menu-backdrop[hidden] { display: none; }
+        .layout-menu-backdrop { position: fixed; inset: 0; z-index: 899; background: rgba(0,0,0,.45); }
+        .layout-menu-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        .layout-menu-header h2 { font-size: 1rem; color: #e94560; }
+        .btn.layout-menu-close { width: auto; margin: 0; padding: 4px 10px; }
+        .layout-menu-subhead { font-size: .85rem; color: #89b4fa; margin: 14px 0 6px; }
+        .layout-widget-list { list-style: none; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+        .layout-widget-list li {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 6px;
+            background: #0d1730;
+            border: 1px solid #253d69;
+            border-radius: 5px;
+            font-size: .8rem;
+        }
+        .layout-widget-list li.is-hidden .layout-widget-name { color: #66738c; text-decoration: line-through; }
+        .layout-widget-list input[type="checkbox"] { accent-color: #e94560; }
+        .layout-widget-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .layout-widget-actions { display: flex; gap: 3px; }
+        .layout-widget-actions select {
+            background: #0a0a1a; color: #e0e0e0; border: 1px solid #0f3460; border-radius: 4px; font-size: .72rem;
+        }
+        .btn {
+            display: inline-block;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            text-align: center;
+            width: 100%;
+            margin-bottom: 6px;
+            transition: opacity 0.2s;
+        }
+        .btn:hover { opacity: 0.85; }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-primary { background: #e94560; color: #fff; }
+        .btn-secondary { background: #0f3460; color: #e0e0e0; }
+        .btn-success { background: #2d6a4f; color: #fff; }
+
+        input[type="file"] {
+            display: none;
+        }
+        .file-label {
+            display: block;
+            padding: 8px 16px;
+            border: 2px dashed #0f3460;
+            border-radius: 4px;
+            cursor: pointer;
+            text-align: center;
+            font-size: 0.9rem;
+            margin-bottom: 6px;
+            word-break: break-all;
+        }
+        .file-label:hover { border-color: #e94560; }
+
+        .renderer-select {
+            width: 100%;
+            margin-bottom: 6px;
+            padding: 8px;
+            border: 1px solid #0f3460;
+            border-radius: 4px;
+            background: #0a0a1a;
+            color: #e0e0e0;
+        }
+        .mode-help { font-size: 0.72rem; color: #888; line-height: 1.35; }
+
+        .save-toolbar {
+            display: grid;
+            grid-template-columns: 82px 1fr;
+            gap: 6px;
+            align-items: start;
+        }
+        .save-toolbar .renderer-select { margin-bottom: 0; }
+        .save-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-top: 8px;
+            max-height: 230px;
+            overflow-y: auto;
+        }
+        .save-empty { color: #777; font-size: 0.75rem; padding: 6px 0; }
+        .save-game-group { display: flex; flex-direction: column; gap: 5px; }
+        .save-game-title { color: #f0a2af; font-size: 0.76rem; font-weight: 700; overflow-wrap: anywhere; }
+        .save-game-id { color: #66738c; font-size: 0.62rem; font-family: monospace; }
+        .save-entry {
+            background: #0d1730;
+            border: 1px solid #253d69;
+            border-radius: 5px;
+            padding: 7px;
+        }
+        .save-entry-title { font-size: 0.78rem; font-weight: 700; color: #eee; }
+        .save-entry-meta {
+            color: #8995aa;
+            font-size: 0.67rem;
+            line-height: 1.4;
+            margin: 3px 0 6px;
+            overflow-wrap: anywhere;
+        }
+        .save-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+        .save-actions .btn { padding: 5px 7px; margin: 0; font-size: 0.72rem; }
+        .btn-danger { background: #71313d; color: #fff; }
+        #save-state-status { margin-top: 7px; min-height: 1em; }
+        .speed-control { margin-top: 10px; }
+        .speed-control label {
+            display: flex;
+            justify-content: space-between;
+            color: #aaa;
+            font-size: 0.76rem;
+            margin-bottom: 4px;
+        }
+        .speed-control input { width: 100%; accent-color: #e94560; }
+        /* Fullscreen view: the stage fills the display and the engine draws
+           both screens into a canvas of exactly the stage's shape. */
+        .screen-stage { position: relative; }
+        .screen-stage canvas { display: block; }
+        .screen-stage.is-fullscreen {
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            background: #000;
+            overflow: hidden;
+            touch-action: none;
+        }
+        .screen-stage.is-pseudo-fullscreen {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            width: 100vw;
+            height: 100dvh;
+        }
+        html.has-pseudo-fullscreen, html.has-pseudo-fullscreen body { overflow: hidden; }
+        .screen-stage.is-fullscreen canvas {
+            width: 100%;
+            height: 100%;
+            border: 0;
+            border-radius: 0;
+            box-shadow: none;
+            /* Before the emulator starts the canvas is still 400x480. */
+            object-fit: contain;
+        }
+        /* Sits in the native frame's empty corner beside the bottom screen. */
+        .stage-fullscreen-btn {
+            position: absolute;
+            right: 1.5%;
+            bottom: 1.5%;
+            width: 7%;
+            min-width: 26px;
+            max-width: 40px;
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: 1px solid #0f3460;
+            border-radius: 6px;
+            background: rgba(15, 52, 96, .75);
+            color: #e0e0e0;
+            cursor: pointer;
+            opacity: .6;
+            transition: opacity .2s;
+        }
+        .stage-fullscreen-btn svg { width: 62%; height: 62%; }
+        .stage-fullscreen-btn:hover, .stage-fullscreen-btn:focus-visible { opacity: 1; }
+        .screen-stage.is-fullscreen .stage-fullscreen-btn { display: none; }
+        .fullscreen-overlay {
+            display: none;
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+            opacity: .3;
+            transition: opacity .2s;
+            z-index: 1;
+        }
+        .screen-stage.is-fullscreen .fullscreen-overlay { display: flex; }
+        .fullscreen-overlay:hover, .fullscreen-overlay:focus-within,
+        .fullscreen-overlay.is-open { opacity: 1; }
+        .fullscreen-overlay-buttons { display: flex; gap: 6px; }
+        .fullscreen-overlay-buttons .btn { width: auto; margin: 0; padding: 6px 10px; }
+        .fullscreen-overlay-panel {
+            width: 260px;
+            background: rgba(22, 33, 62, .94);
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 12px;
+            text-align: left;
+        }
+        .audio-toggle { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; cursor: pointer; }
+        .audio-toggle input { accent-color: #e94560; margin-top: 2px; }
+        .local-play-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .local-play-row .btn { margin-bottom: 0; }
+        #local-play-card textarea { resize: vertical; min-height: 54px; font: 0.7rem ui-monospace, monospace; word-break: break-all; }
+        #local-play-card input[type="text"] { margin-bottom: 6px; }
+        #local-play-status { margin: 8px 0 4px; }
+        #local-play-status[data-kind="error"] { color: #ff7a8a; }
+        #local-play-status[data-kind="ok"], #local-play-status[data-kind="linked"] { color: #8fd6a6; }
+        #local-play-peers { margin: 0 0 6px 18px; font-size: 0.78rem; }
+        #public-lobby-list { margin: 6px 0; padding: 0; list-style: none; font-size: 0.78rem; }
+        #public-lobby-list li { display: flex; gap: 6px; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+        #public-lobby-list .btn { width: auto; margin: 0; padding: 4px 10px; }
+        #public-lobby-status[data-kind="error"] { color: #ff7a8a; }
+        #public-lobby-status[data-kind="ok"] { color: #8fd6a6; }
+        #local-play-card details { margin-top: 8px; }
+        #local-play-card summary { cursor: pointer; font-size: 0.8rem; margin-bottom: 6px; }
+        #audio-status { margin-top: 8px; }
+        #ai-status { margin-top: 2px; min-height: 1.2em; }
+        #ai-status[data-kind="error"] { color: #ff7a8a; }
+        #ai-status[data-kind="ok"] { color: #8fd6a6; }
+        #ai-progress { width: 100%; height: 7px; margin-top: 6px; accent-color: #e94560; }
+        .ai-live { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+        #ai-view { width: 96px; height: 96px; flex: none; border: 1px solid #0f3460; border-radius: 4px; }
+        #ai-player-card .ai-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid #0f3460; }
+        #ai-player-card .ai-section-title { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px; }
+        #ai-player-card textarea { width: 100%; margin-top: 6px; box-sizing: border-box; }
+        #ai-player-card .ai-stored { margin-top: 6px; }
+        #ai-player-card .ai-model-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        #ai-player-card [hidden] { display: none !important; }
+        #ai-planner-progress, #ai-model-progress { width: 100%; height: 7px; margin-top: 6px; accent-color: #e94560; }
+        #ai-player-card a { color: #8ab4ff; }
+
+        #status {
+            font-size: 0.8rem;
+            color: #aaa;
+            min-height: 1.2em;
+            word-break: break-all;
+        }
+        #status.error { color: #ff6b6b; }
+        #status.ok { color: #6bff6b; }
+
+        #progress {
+            width: 100%;
+            height: 7px;
+            margin-top: 6px;
+            accent-color: #e94560;
         }
 
-        #app canvas {
-          transform: none;
-          max-width: calc(100vw - 12px);
-          max-height: calc(100dvh - 252px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-          width: auto;
-          height: auto;
-          object-fit: contain;
-          image-rendering: auto;
-          touch-action: none;
+        .log-box {
+            background: #0a0a1a;
+            border: 1px solid #333;
+            border-radius: 4px;
+            padding: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.7rem;
+            color: #aaa;
+            max-height: 120px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
         }
 
-        #app #screen-software {
-          transform: translate(-50%, -50%);
-          max-width: calc(100vw - 12px);
-          max-height: calc(100dvh - 252px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        /* ── Game Library Section ────────────────────────────────── */
+        .library-section {
+            max-width: 2400px;
+            width: 100%;
+            margin-top: 20px;
+            margin-bottom: 30px;
+        }
+        .library-header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid #0f3460;
+            padding-bottom: 8px;
+        }
+        .library-title-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .library-header h2 {
+            font-size: 1.15rem;
+            color: #ff6b6b;
+            margin: 0;
+            border: none;
+            padding: 0;
+        }
+        .library-badge {
+            background: #0f3460;
+            color: #89b4fa;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 12px;
+            border: 1px solid #254b77;
+        }
+        .library-subtitle {
+            font-size: 0.75rem;
+            color: #888;
+            margin-top: 4px;
+            width: 100%;
         }
 
-        .bottom-bar {
-          top: env(safe-area-inset-top);
-          bottom: auto;
-          height: 54px;
-          padding: 6px 8px;
-          gap: 4px;
-          overflow-x: auto;
-          overflow-y: hidden;
-          white-space: nowrap;
-          opacity: 1;
-          background: rgba(8, 10, 16, 0.96);
-          border-bottom: 1px solid rgba(255,255,255,0.08);
-          -webkit-overflow-scrolling: touch;
-          scrollbar-width: none;
+        /* Active download banner */
+        .active-download-card {
+            background: #0f2b48;
+            border: 1px solid #1a5688;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 14px;
+        }
+        .active-download-info {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #e0e0e0;
+        }
+        .active-download-stats {
+            color: #6bff6b;
+            font-family: monospace;
+        }
+        .progress-bar-container {
+            background: #091a2c;
+            border-radius: 4px;
+            height: 10px;
+            overflow: hidden;
+            margin-bottom: 6px;
+            border: 1px solid #1a426b;
+        }
+        .progress-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #e94560, #ff8a7a);
+            width: 0%;
+            transition: width 0.15s ease-out;
+        }
+        .active-download-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.72rem;
+            color: #8ab4f8;
         }
 
-        .bottom-bar::-webkit-scrollbar { display: none; }
-
-        .mobile-button-label {
-          display: inline;
-          font: 600 10px/1 "Sora", sans-serif;
-          letter-spacing: 0.01em;
+        /* Downloaded games ready to play from the local cache */
+        .ready-card {
+            background: #0f2b1f;
+            border: 1px solid #1a6b44;
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 14px;
         }
-
-        .rom-select-btn, #boot-game {
-          width: auto;
-          min-width: 64px;
-          padding: 0 8px;
-          gap: 5px;
+        .ready-header { font-size: .82rem; font-weight: 600; color: #6bff6b; margin-bottom: 6px; }
+        .ready-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+        .ready-game {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 0;
+            border-top: 1px solid rgba(107,255,107,.12);
         }
+        .ready-game:first-child { border-top: none; }
+        .ready-game-info { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 
-        .icon-btn {
-          min-width: 40px;
-          min-height: 40px;
-          width: 40px;
-          height: 40px;
-          border-radius: 10px;
-          touch-action: manipulation;
+        /* Toolbar */
+        .library-toolbar {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 14px;
         }
-
-        .core-indicator { padding: 0 5px; }
-        .core-status-text { font-size: 10px; }
-        .bar-sep { margin: 0 2px; }
-        .fps-label { font-size: 10px; }
-
-        #empty-state {
-          color: rgba(235, 240, 255, 0.82);
-          font-size: 14px;
-          text-transform: none;
-          letter-spacing: 0;
+        .library-source-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 11px;
+            border: 1px solid #0f3460;
+            border-radius: 6px;
+            background: #101a32;
+            box-shadow: inset 1px 1px 0 rgba(183,207,255,.12), inset -1px -1px 0 rgba(0,0,0,.38);
         }
-
-        /* ---- DS-Player-style overlay controls ---- */
-        #touch-controls {
-          display: block;
-          position: fixed;
-          z-index: 20;
-          left: 0; right: 0;
-          top: calc(58px + env(safe-area-inset-top));
-          bottom: 0;
-          pointer-events: none;
-          touch-action: none;
-          -webkit-user-select: none;
-          user-select: none;
+        .library-source-label { color: #aab8cc; font-size: .76rem; font-weight: 600; }
+        .library-source-link {
+            min-width: 0;
+            color: #89b4fa;
+            font-size: .72rem;
+            overflow-wrap: anywhere;
         }
-        #touch-controls[hidden] { display: none !important; }
-        #touch-controls .tc-cluster,
-        #touch-controls .tc-center { position: absolute; pointer-events: auto; touch-action: none; }
-
-        .touch-btn {
-          appearance: none;
-          display: inline-flex; align-items: center; justify-content: center;
-          border: 0;
-          background: rgba(185, 205, 230, 0.78);
-          color: #1e2633;
-          font: 500 30px/1 -apple-system, "Helvetica Neue", Arial, sans-serif;
-          border-radius: 50%;
-          width: 76px; height: 76px;
-          padding: 0;
-          touch-action: none;
-          -webkit-user-select: none; user-select: none;
-          -webkit-tap-highlight-color: transparent;
+        .library-source-link:hover { color: #c2dcff; }
+        .search-wrap {
+            position: relative;
+            width: 100%;
         }
-        .touch-btn.pressed { background: rgba(120, 165, 225, 0.95); transform: scale(0.95); }
-
-        .tc-shoulders { display: flex; gap: 8px; }
-        .tc-right .tc-shoulders { justify-content: flex-end; }
-        .tc-shoulder { width: 120px; height: 48px; border-radius: 4px; font-size: 30px; }
-        .tc-shoulder.tc-z { width: 64px; font-size: 18px; }
-
-        .tc-main { display: flex; flex-direction: column; align-items: center; gap: 18px; }
-
-        #circle-pad {
-          position: relative;
-          width: 150px; height: 150px; flex: 0 0 150px;
-          border-radius: 50%;
-          background: rgba(185, 205, 230, 0.18);
-          border: 2px solid rgba(185, 205, 230, 0.35);
-          touch-action: none;
+        .library-input {
+            width: 100%;
+            padding: 10px 36px 10px 14px;
+            border: 1px solid #0f3460;
+            border-radius: 6px;
+            background: #0a0a1a;
+            color: #e0e0e0;
+            font-size: 0.88rem;
+            outline: none;
+            transition: border-color 0.2s;
         }
-        #circle-knob {
-          position: absolute; left: 50%; top: 50%;
-          width: 76px; height: 76px;
-          transform: translate(-50%, -50%);
-          border-radius: 50%;
-          background: rgba(185, 205, 230, 0.85);
-          pointer-events: none;
+        .library-input:focus {
+            border-color: #e94560;
+            box-shadow: inset 1px 1px 0 rgba(183,207,255,.14), 0 0 0 2px rgba(233,69,96,.18);
         }
-
-        .touch-dpad {
-          position: relative;
-          display: grid;
-          grid-template-columns: repeat(3, 46px);
-          grid-template-rows: repeat(3, 46px);
-          touch-action: none;
-        }
-        .touch-dpad .touch-btn {
-          width: 46px; height: 46px; border-radius: 6px; font-size: 18px; pointer-events: none;
-        }
-        .touch-dpad [data-dir="4"] { grid-column: 2; grid-row: 1; }
-        .touch-dpad [data-dir="6"] { grid-column: 1; grid-row: 2; }
-        .touch-dpad [data-dir="7"] { grid-column: 3; grid-row: 2; }
-        .touch-dpad [data-dir="5"] { grid-column: 2; grid-row: 3; }
-
-        .touch-face { position: relative; width: 220px; height: 210px; }
-        .touch-face .touch-btn { position: absolute; font-size: 42px; width: 84px; height: 84px; }
-        .touch-face [data-button="9"] { left: 68px; top: 0; }
-        .touch-face [data-button="1"] { left: 0; top: 63px; }
-        .touch-face [data-button="8"] { right: 0; top: 63px; }
-        .touch-face [data-button="0"] { left: 68px; bottom: 0; }
-
-        .tc-center { display: flex; gap: 22px; left: 50%; transform: translateX(-50%); }
-        .touch-small { width: 56px; height: 34px; border-radius: 4px; font-size: 18px; }
-
-        /* Landscape: screen centered, controls on both sides (like DS Player) */
-        @media (orientation: landscape) {
-          #app {
-            padding-top: calc(58px + env(safe-area-inset-top));
-            padding-bottom: env(safe-area-inset-bottom);
-          }
-          #app canvas, #app #screen-software {
-            max-height: calc(100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-            max-width: calc(100vw - 470px);
-          }
-          .tc-cluster { top: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: 225px;
-            display: flex; flex-direction: column; justify-content: space-between; }
-          .tc-left { left: calc(8px + env(safe-area-inset-left)); }
-          .tc-right { right: calc(8px + env(safe-area-inset-right)); }
-          .tc-main { flex: 1; justify-content: center; }
-          .tc-center { bottom: calc(10px + env(safe-area-inset-bottom)); }
-        }
-
-        /* Portrait: screen on top, big controls below */
-        @media (orientation: portrait) {
-          #app {
-            padding-top: calc(58px + env(safe-area-inset-top));
-            padding-bottom: calc(330px + env(safe-area-inset-bottom));
-            justify-content: flex-start;
-          }
-          #app canvas, #app #screen-software {
-            max-height: calc(100dvh - 396px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-            max-width: calc(100vw - 12px);
-          }
-          .tc-cluster { bottom: calc(14px + env(safe-area-inset-bottom)); height: 310px;
-            display: flex; flex-direction: column; justify-content: space-between; }
-          .tc-left { left: 10px; }
-          .tc-right { right: 10px; }
-          .tc-left .tc-main { flex-direction: row; align-items: flex-end; gap: 16px; }
-          .tc-center { bottom: calc(24px + env(safe-area-inset-bottom)); }
-        }
-        @media (orientation: portrait) and (max-width: 700px) {
-          .touch-btn { width: 60px; height: 60px; }
-          .touch-face { width: 180px; height: 172px; }
-          .touch-face .touch-btn { width: 66px; height: 66px; font-size: 32px; }
-          .touch-face [data-button="9"], .touch-face [data-button="0"] { left: 57px; }
-          .touch-face [data-button="1"], .touch-face [data-button="8"] { top: 53px; }
-          .tc-left .tc-main { flex-direction: column; align-items: center; gap: 8px; }
-          #circle-pad { width: 120px; height: 120px; flex-basis: 120px; }
-          .touch-dpad { grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 36px); }
-          .touch-dpad .touch-btn { width: 36px; height: 36px; }
-          .tc-shoulder { width: 80px; } .tc-shoulder.tc-z { width: 50px; }
-        }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-      }
-
-    </style>
-  </head>
-  <body>
-  <div
-    id="controls-modal"
-    style="
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 150;
-      background: rgba(0, 0, 0, 0.85);
-      backdrop-filter: blur(10px);
-      align-items: center;
-      justify-content: center;
-    "
-  >
-    <div
-      style="
-        background: #0f0f0f;
-        border: 1px solid rgba(255, 255, 255, 0.07);
-        border-radius: 12px;
-        padding: 24px;
-        width: min(100%, 420px);
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      "
-    >
-      <div
-        style="
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        "
-      >
-        <span style="font-weight: 700; font-size: 15px; letter-spacing: 0.05em"
-          >Controls</span
-        >
-        <button
-          id="controls-close"
-          style="
-            appearance: none;
+        .search-clear-btn {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
             background: none;
             border: none;
-            color: rgba(255, 255, 255, 0.4);
+            color: #888;
+            font-size: 1.1rem;
             cursor: pointer;
-            font-size: 20px;
+            padding: 4px;
             line-height: 1;
-            padding: 0;
-          "
-        >
-          ×
+        }
+        .search-clear-btn:hover { color: #fff; }
+
+        .filter-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+        .region-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .filter-pill {
+            background: #0f3460;
+            color: #ccc;
+            border: 1px solid #1a4b80;
+            border-radius: 14px;
+            padding: 4px 12px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .filter-pill:hover {
+            background: #1a4b80;
+            color: #fff;
+        }
+        .filter-pill.active {
+            background: #e94560;
+            border-color: #ff6b6b;
+            color: #fff;
+            font-weight: 600;
+            box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 rgba(60,0,10,.32);
+        }
+        .sort-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .sort-label {
+            font-size: 0.75rem;
+            color: #888;
+        }
+        .library-select {
+            padding: 5px 8px;
+            border: 1px solid #0f3460;
+            border-radius: 4px;
+            background: #0a0a1a;
+            color: #e0e0e0;
+            font-size: 0.75rem;
+        }
+
+        /* Table */
+        .library-table-container {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid #0f3460;
+            border-radius: 6px;
+            background: #0d1730;
+            max-height: 520px;
+            overflow-y: auto;
+        }
+        .library-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+            text-align: left;
+        }
+        .library-table th {
+            position: sticky;
+            top: 0;
+            background: #0a1124;
+            color: #8899aa;
+            font-weight: 600;
+            padding: 9px 12px;
+            border-bottom: 1px solid #1a3359;
+            z-index: 1;
+        }
+        .library-table td {
+            padding: 8px 12px;
+            border-bottom: 1px solid #142340;
+            vertical-align: middle;
+        }
+        .library-table tr:hover {
+            background: #13203f;
+        }
+        .game-title-col {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .game-name {
+            font-weight: 600;
+            color: #f0f0f0;
+            word-break: break-word;
+        }
+        .game-filename {
+            font-size: 0.68rem;
+            color: #72849e;
+            font-family: monospace;
+            word-break: break-all;
+        }
+        .region-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-size: 0.68rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .badge-usa { background: #1a3359; color: #8ab4f8; border: 1px solid #2d4f80; }
+        .badge-europe { background: #123828; color: #81c995; border: 1px solid #1d523b; }
+        .badge-japan { background: #3d1c24; color: #f28b82; border: 1px solid #5a2935; }
+        .badge-other { background: #262933; color: #bdc1c6; border: 1px solid #3c4043; }
+
+        .size-badge {
+            font-family: monospace;
+            color: #a0aec0;
+            font-size: 0.72rem;
+            white-space: nowrap;
+        }
+        .game-actions-col {
+            display: flex;
+            gap: 5px;
+            justify-content: flex-end;
+            align-items: center;
+        }
+        .btn-sm {
+            padding: 4px 9px;
+            font-size: 0.72rem;
+            border-radius: 4px;
+            width: auto;
+            margin-bottom: 0;
+            text-decoration: none;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .icon-btn {
+            background: #0f3460;
+            color: #99b8db;
+            border: 1px solid #1b497b;
+        }
+        .icon-btn:hover {
+            background: #174274;
+            color: #fff;
+        }
+        .library-empty {
+            text-align: center;
+            color: #888;
+            padding: 30px;
+            font-size: 0.85rem;
+        }
+
+        /* Pagination */
+        .library-pagination {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            padding: 4px 0;
+        }
+        .page-info {
+            font-size: 0.75rem;
+            color: #aaa;
+        }
+        .page-size-select {
+            margin-left: auto;
+        }
+        .keymap-dialog {
+            margin: auto;
+            width: min(560px, calc(100vw - 32px));
+            max-height: calc(100vh - 32px);
+            overflow-y: auto;
+            background: #16213e;
+            color: #e0e0e0;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 16px;
+        }
+        .keymap-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+        .keymap-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            border-bottom: 1px solid #0f3460;
+            padding-bottom: 6px;
+            margin-bottom: 8px;
+        }
+        .keymap-header h2 { font-size: 1rem; color: #e94560; }
+        .keymap-close { width: auto; margin: 0; }
+        .keymap-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-bottom: 8px; }
+        .keymap-table th, .keymap-table td { padding: 4px 6px; text-align: left; }
+        .keymap-table thead th { color: #aaa; font-weight: 600; border-bottom: 1px solid #0f3460; }
+        .keymap-group th { color: #89b4fa; font-size: 0.75rem; padding-top: 10px; }
+        .keymap-pad { color: #aaa; }
+        .gamepad-status { margin: 2px 0 8px; }
+        .keymap-table kbd {
+            display: inline-block;
+            min-width: 1.6em;
+            padding: 1px 6px;
+            border: 1px solid #0f3460;
+            border-radius: 4px;
+            background: #1a1a2e;
+            font-family: inherit;
+            text-align: center;
+        }
+
+        /* ── On-screen controls ──────────────────────────────────── */
+        /* Sized to fit comfortably beside the bottom screen on phones, wrapping
+           over the left and right sides without obscuring the gameplay area. */
+        .touch-controls {
+            --tc-u: clamp(22px, 6.5vw, 36px);
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 8px;
+            color: #e0e0e0;
+            font-weight: 700;
+            line-height: 1;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .touch-controls[hidden] { display: none !important; }
+        .touch-half {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: calc(var(--tc-u) * .22);
+            padding: calc(var(--tc-u) * .15);
+            touch-action: none;
+        }
+        .touch-shoulders, .touch-system { display: flex; gap: calc(var(--tc-u) * .25); }
+        .touch-btn, .touch-dpad-arm, .touch-dpad-center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(15, 52, 96, .65);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            border: 1px solid rgba(137, 180, 250, .35);
+            box-shadow: inset 1px 1px 0 rgba(183,207,255,.15), inset -1px -1px 0 rgba(0,0,0,.4);
+        }
+        .touch-btn.is-pressed, .touch-dpad-arm.is-pressed {
+            background: #e94560;
+            border-color: #ff8a9a;
+            color: #fff;
+        }
+        .touch-shoulder {
+            width: calc(var(--tc-u) * 1.4);
+            height: calc(var(--tc-u) * .75);
+            border-radius: calc(var(--tc-u) * .38);
+            font-size: calc(var(--tc-u) * .34);
+        }
+        .touch-system-btn {
+            min-width: calc(var(--tc-u) * 1.3);
+            height: calc(var(--tc-u) * .55);
+            padding: 0 calc(var(--tc-u) * .18);
+            border-radius: calc(var(--tc-u) * .28);
+            font-size: calc(var(--tc-u) * .24);
+            letter-spacing: .04em;
+        }
+        .touch-face, .touch-dpad {
+            display: grid;
+            grid-template-columns: repeat(3, calc(var(--tc-u) * 1.05));
+            grid-template-rows: repeat(3, calc(var(--tc-u) * 1.05));
+        }
+        .touch-face-btn { border-radius: 50%; font-size: calc(var(--tc-u) * .45); }
+        .touch-face-x { grid-area: 1 / 2; }
+        .touch-face-y { grid-area: 2 / 1; }
+        .touch-face-a { grid-area: 2 / 3; }
+        .touch-face-b { grid-area: 3 / 2; }
+        .touch-dpad-arm { color: rgba(224, 224, 224, .6); font-size: calc(var(--tc-u) * .32); }
+        .touch-dpad-arm.is-pressed { color: #fff; }
+        .touch-dpad-up { grid-area: 1 / 2; border-radius: 6px 6px 0 0; border-bottom: 0; }
+        .touch-dpad-down { grid-area: 3 / 2; border-radius: 0 0 6px 6px; border-top: 0; }
+        .touch-dpad-left { grid-area: 2 / 1; border-radius: 6px 0 0 6px; border-right: 0; }
+        .touch-dpad-right { grid-area: 2 / 3; border-radius: 0 6px 6px 0; border-left: 0; }
+        .touch-dpad-center { grid-area: 2 / 2; border-width: 1px 0; border-color: transparent; box-shadow: none; }
+        .touch-dpad-up::after { content: '▲'; }
+        .touch-dpad-down::after { content: '▼'; }
+        .touch-dpad-left::after { content: '◀'; }
+        .touch-dpad-right::after { content: '▶'; }
+        .touch-stick {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: calc(var(--tc-u) * 2.2);
+            height: calc(var(--tc-u) * 2.2);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(15,52,96,.3), rgba(15,52,96,.75));
+            border: 1px solid rgba(137, 180, 250, .35);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+        .touch-stick-knob {
+            width: 48%;
+            height: 48%;
+            border-radius: 50%;
+            background: #2a4a7a;
+            border: 1px solid rgba(183, 207, 255, .5);
+            box-shadow: 0 2px 6px rgba(0,0,0,.45);
+            pointer-events: none;
+        }
+        .touch-stick.is-active .touch-stick-knob { background: #e94560; border-color: #ff8a9a; }
+        /* The New 3DS C-Stick is a small nub above and inside the face buttons. */
+        .touch-stick-cstick {
+            width: calc(var(--tc-u) * 1.5);
+            height: calc(var(--tc-u) * 1.5);
+            align-self: flex-start;
+        }
+
+        /* ── Mobile Layout & Touch Controls ───────────────────────── */
+        /* Normal page view: on mobile, conserve padding and give canvas full usable width */
+        @media (max-width: 768px) {
+            body {
+                padding: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+            }
+            header {
+                padding: 0 38px;
+                margin-bottom: 8px;
+            }
+            header h1 { font-size: 1.25rem; }
+            header p { font-size: 0.75rem; }
+            .canvas-panel {
+                min-width: 0;
+                max-width: 100%;
+                width: 100%;
+            }
+        }
+
+        /* Mobile landscape: prevent canvas overflowing off-screen and arrange controls comfortably */
+        @media (orientation: landscape) and (max-height: 580px) {
+            body {
+                padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+            }
+            header {
+                margin-bottom: 4px;
+                padding: 0 38px;
+            }
+            header h1 { font-size: 1.1rem; }
+            header p { display: none; }
+            .canvas-panel {
+                flex: 0 1 auto;
+                max-width: 100%;
+                min-width: 0;
+            }
+            .canvas-panel canvas {
+                max-height: calc(100vh - 48px);
+                width: auto;
+                aspect-ratio: 400 / 480;
+                object-fit: contain;
+            }
+            .canvas-panel > .touch-controls {
+                position: static;
+                display: flex;
+                justify-content: center;
+                gap: 16px;
+                margin-top: 6px;
+                --tc-u: clamp(16px, 4.6vh, 22px);
+            }
+        }
+
+        /* Normal page view (portrait): touch controls overlay over the bottom half with zero overflow */
+        @media (max-width: 768px) and (orientation: portrait), (pointer: coarse) and (orientation: portrait) {
+            .canvas-panel {
+                position: relative;
+                min-width: 0;
+            }
+            .canvas-panel > .touch-controls {
+                position: absolute;
+                top: 48%;
+                bottom: 22px;
+                left: 0;
+                right: 0;
+                margin-top: 0;
+                pointer-events: none;
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-end;
+                z-index: 5;
+                --tc-u: clamp(18px, 5.2vw, 25px);
+            }
+            .canvas-panel > .touch-controls .touch-half {
+                pointer-events: auto;
+                justify-content: flex-end;
+                padding: calc(var(--tc-u) * .1);
+                padding-bottom: 2px;
+            }
+        }
+
+        /* Fullscreen: in landscape, 3 columns (left controls, dual screens in canvas, right controls).
+           In portrait, screens sit cleanly at the top and controls sit below, unobstructed and ergonomic. */
+        .screen-stage.is-fullscreen.has-touch-controls {
+            display: grid;
+            grid-template: "left screens right" minmax(0, 1fr) / auto minmax(0, 1fr) auto;
+            overflow: hidden;
+            touch-action: none;
+        }
+        .screen-stage.is-fullscreen.has-touch-controls canvas {
+            grid-area: screens;
+            min-width: 0;
+            min-height: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .screen-stage.is-fullscreen .touch-controls { display: contents; }
+        .screen-stage.is-fullscreen .touch-half {
+            justify-content: space-between;
+            padding-top: max(calc(var(--tc-u) * .2), env(safe-area-inset-top));
+            padding-bottom: max(calc(var(--tc-u) * .2), env(safe-area-inset-bottom));
+        }
+        .screen-stage.is-fullscreen .touch-left {
+            grid-area: left;
+            padding-left: max(calc(var(--tc-u) * .2), env(safe-area-inset-left));
+        }
+        .screen-stage.is-fullscreen .touch-right {
+            grid-area: right;
+            padding-right: max(calc(var(--tc-u) * .2), env(safe-area-inset-right));
+        }
+
+        @media (orientation: landscape) {
+            .touch-controls {
+                --tc-u: clamp(16px, 5.5vh, 26px);
+            }
+            .screen-stage.is-fullscreen.has-touch-controls .touch-half {
+                justify-content: space-evenly;
+                gap: calc(var(--tc-u) * .12);
+            }
+        }
+
+        @media (orientation: portrait) {
+            .touch-controls {
+                --tc-u: clamp(18px, 5.5vw, 28px);
+            }
+            .screen-stage.is-fullscreen.has-touch-controls {
+                display: grid;
+                grid-template: "screens screens" minmax(0, 1fr) "left right" auto / 1fr 1fr;
+                width: 100vw;
+                height: 100dvh;
+                position: relative;
+                overflow: hidden;
+            }
+            .screen-stage.is-fullscreen.has-touch-controls canvas {
+                grid-area: screens;
+                width: 100%;
+                height: 100%;
+                min-width: 0;
+                min-height: 0;
+                display: block;
+                object-fit: contain;
+            }
+            .screen-stage.is-fullscreen.has-touch-controls .touch-controls {
+                display: contents;
+            }
+            .screen-stage.is-fullscreen.has-touch-controls .touch-half {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: flex-end;
+                gap: calc(var(--tc-u) * .2);
+                padding: calc(var(--tc-u) * .15);
+                padding-bottom: max(calc(var(--tc-u) * .35), env(safe-area-inset-bottom));
+                pointer-events: auto;
+                z-index: 10;
+            }
+            .screen-stage.is-fullscreen.has-touch-controls .touch-left {
+                grid-area: left;
+                padding-left: max(calc(var(--tc-u) * .2), env(safe-area-inset-left));
+            }
+            .screen-stage.is-fullscreen.has-touch-controls .touch-right {
+                grid-area: right;
+                padding-right: max(calc(var(--tc-u) * .2), env(safe-area-inset-right));
+            }
+        }
+
+        /* Move the stage fullscreen button to top-right when touch controls are shown
+           so it does not collide with the right-hand touch buttons. */
+        .screen-stage.has-touch-controls .stage-fullscreen-btn {
+            top: 2%;
+            bottom: auto;
+            right: 2%;
+        }
+        /* Keep the fullscreen buttons off the right-hand controls. */
+        .screen-stage.has-touch-controls .fullscreen-overlay {
+            right: 50%;
+            transform: translateX(50%);
+            align-items: center;
+        }
+        /* Phones narrower than the native 400px frame. */
+        @media (max-width: 460px) {
+            .canvas-panel { min-width: 0; }
+        }
+        /* One console of split.html: the screen fills the frame, everything else is hidden. */
+        html.split-seat body { padding: 0; min-height: 0; height: 100vh; overflow: hidden; display: block; background: #000; }
+        html.split-seat body::before,
+        html.split-seat header,
+        html.split-seat .layout-menu,
+        html.split-seat .layout-menu-backdrop,
+        html.split-seat .controls-panel,
+        html.split-seat .library-section,
+        html.split-seat .canvas-panel > p,
+        html.split-seat .stage-fullscreen-btn,
+        html.split-seat .touch-controls { display: none !important; }
+        html.split-seat .main-layout { display: block; max-width: none; }
+        html.split-seat .canvas-panel {
+            max-width: none; min-width: 0; width: 100%; height: 100vh;
+            display: flex; align-items: center; justify-content: center;
+        }
+        html.split-seat .screen-stage canvas {
+            width: min(100vw, calc(100vh * 400 / 480)); height: auto; max-height: none;
+            aspect-ratio: 400 / 480; border: 0; border-radius: 0; box-shadow: none;
+        }
+        /* Its player's Screens setting fills the frame: the engine draws both screens into a
+           canvas of the frame's shape (see azahar_split_seat.js). */
+        html.split-seat-fill .screen-stage canvas { width: 100vw; height: 100vh; aspect-ratio: auto; }
+    </style>
+<style>
+  /* iPad edition: no shared online library, no AI player */
+  #btn-browse-library, #library-section, #ai-player-card { display: none !important; }
+
+  /* DS-Player-style touch controls: flat light-blue buttons, dark labels.
+     No backdrop blur: blurring over a canvas that redraws every frame costs
+     GPU time and battery. */
+  .touch-controls { --tc-u: clamp(30px, 5.2vw, 54px) !important; }
+  .touch-btn, .touch-dpad-arm, .touch-dpad-center, .touch-stick {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  .touch-btn, .touch-dpad-arm {
+    background: rgba(185, 205, 230, .82) !important;
+    color: #1e2633 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif !important;
+    font-weight: 500 !important;
+  }
+  .touch-dpad-center { background: rgba(185, 205, 230, .82) !important; border: 0 !important; box-shadow: none !important; }
+  .touch-btn.is-pressed, .touch-dpad-arm.is-pressed {
+    background: rgba(120, 165, 225, .97) !important; color: #fff !important;
+  }
+  .touch-face-btn { font-size: calc(var(--tc-u) * .62) !important; }
+  .touch-shoulder { border-radius: 4px !important; width: calc(var(--tc-u) * 2.2) !important; font-size: calc(var(--tc-u) * .5) !important; }
+  .touch-system-btn { border-radius: 4px !important; }
+  .touch-stick {
+    background: rgba(185, 205, 230, .18) !important;
+    border: 2px solid rgba(185, 205, 230, .4) !important;
+  }
+  .touch-stick-knob { background: rgba(185, 205, 230, .92) !important; border: 0 !important; box-shadow: none !important; }
+  .touch-stick.is-active .touch-stick-knob { background: rgba(120, 165, 225, .97) !important; }
+</style>
+</head>
+<body>
+    <header>
+        <button type="button" class="menu-toggle" id="btn-layout-menu" aria-label="Layout menu"
+                aria-expanded="false" aria-controls="layout-menu" title="Layout menu">
+            <span></span><span></span><span></span>
         </button>
-      </div>
-      <div
-        id="controls-list"
-        style="display: flex; flex-direction: column; gap: 8px"
-      ></div>
-      <div
-        style="
-          font-family: &quot;DM Mono&quot;, monospace;
-          font-size: 11px;
-          color: rgba(255, 255, 255, 0.2);
-        "
-      >
-        click a binding then press a key to remap
-      </div>
-    </div>
-  </div>
-    <div id="boot-screen">
-      <div id="boot-logo">
-        <img src="./azahar.png" alt="Azahar" />
-        <span>Azahar Web</span>
-      </div>
-      <div id="boot-credit">ported by sexyplankton</div>
-    </div>
+        <h1>🎮 Azahar Web</h1>
+        <p>Nintendo 3DS Emulator — WebAssembly Proof-of-Concept</p>
+    </header>
 
-    <div id="app">
-      <canvas id="screen" width="400" height="480"></canvas>
-      <canvas
-        id="screen-software"
-        width="400"
-        height="480"
-        hidden
-        aria-hidden="true"
-      ></canvas>
-
-      <div id="empty-state">Der Emulator wird geladen …<br />Danach oben auf „ROM wählen“ tippen und eine entschlüsselte 3DS-Datei auswählen.</div>
-
-      <div id="runtime-panel" hidden>
-        <div id="runtime-panel-header">
-          <div id="runtime-panel-title">Runtime Crash</div>
-          <div id="runtime-panel-actions">
-            <button class="runtime-btn" id="runtime-copy" type="button">
-              Copy
-            </button>
-            <button class="runtime-btn" id="runtime-dismiss" type="button">
-              Dismiss
-            </button>
-          </div>
+    <aside class="layout-menu" id="layout-menu" hidden aria-label="Layout menu">
+        <div class="layout-menu-header">
+            <h2>☰ Layout</h2>
+            <button type="button" class="btn btn-secondary layout-menu-close" id="btn-layout-menu-close" aria-label="Close layout menu">✕</button>
         </div>
-        <div id="runtime-summary">Waiting for details…</div>
-        <pre id="runtime-details"></pre>
-      </div>
-
-      <div id="software-keyboard" class="software-keyboard" hidden>
-        <form id="software-keyboard-form" class="software-keyboard-panel">
-          <div>
-            <strong>keyboard</strong>
-            <div id="software-keyboard-hint"></div>
-          </div>
-          <div
-            id="software-keyboard-error"
-            class="software-keyboard-error"
-            hidden
-          ></div>
-          <input
-            id="software-keyboard-input"
-            class="software-keyboard-field"
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <textarea
-            id="software-keyboard-textarea"
-            class="software-keyboard-field"
-            rows="4"
-            hidden
-          ></textarea>
-          <div
-            id="software-keyboard-buttons"
-            class="software-keyboard-buttons"
-          ></div>
-        </form>
-      </div>
-    </div>
-
-
-    <div id="save-manager-modal" class="panel-overlay" hidden aria-hidden="true">
-      <section class="panel-card" role="dialog" aria-modal="true" aria-labelledby="save-manager-title">
-        <header class="panel-header">
-          <div><h2 id="save-manager-title">Speicherstände</h2><p>Diese Speicherstände gehören zu genau dieser Spieldatei und bleiben in diesem Safari-Browser.</p></div>
-          <button class="panel-close" id="save-manager-close" type="button" aria-label="Schließen">×</button>
-        </header>
-        <div class="panel-actions">
-          <button class="panel-action primary" id="quick-save" type="button" disabled>Schnellspeichern (Slot 1)</button>
-          <button class="panel-action" id="quick-load" type="button" disabled>Schnellladen (Slot 1)</button>
-          <button class="panel-action" id="export-state" type="button" disabled>Save-State exportieren</button>
-          <label class="panel-action file-action" for="import-state">Save-State importieren</label>
+        <div class="speed-control">
+            <label for="layout-widget-width">
+                <span>Widget width</span><output id="layout-widget-width-value">260px</output>
+            </label>
+            <input id="layout-widget-width" type="range" min="200" max="480" step="10" value="260"
+                   aria-label="Minimum widget width">
         </div>
-        <div id="slot-grid" class="save-slot-grid"></div>
-        <p class="panel-footnote">Auto-Save läuft ungefähr alle 2 Minuten. Trotzdem regelmäßig exportieren: Safari kann lokale Browserdaten löschen. Die normalen Spielstände werden zusätzlich in IndexedDB gesichert.</p>
-      </section>
-    </div>
-
-    <div id="settings-modal" class="panel-overlay" hidden aria-hidden="true">
-      <section class="panel-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <header class="panel-header">
-          <div><h2 id="settings-title">Grafik & Leistung</h2><p>Für dein iPad 9 lieber mit 1x starten. Höhere Auflösung kostet spürbar mehr Leistung.</p></div>
-          <button class="panel-close" id="settings-close" type="button" aria-label="Schließen">×</button>
-        </header>
-        <label class="panel-label" for="graphics-profile">Grafikprofil</label>
-        <select id="graphics-profile" class="panel-select">
-          <option value="turbo">Turbo – 1x + Hardware-Shader + CPU 50 % (empfohlen)</option>
-          <option value="performance">Leistung – 1x + Hardware-Shader + CPU 100 %</option>
-          <option value="balanced">Kompatibel – 1x, Shader auf der CPU (langsam)</option>
-          <option value="quality">Bildqualität – 2x + Hardware-Shader</option>
-        </select>
-        <p id="graphics-notice" class="panel-footnote">1x ist die native 3DS-Auflösung. 2x ist schärfer, kann aber auf dem iPad 9 ruckeln.</p>
-        <div class="panel-info"><strong>Hinweis:</strong> Der Grafikpfad wird beim Laden des Cores gewählt. Wenn du zwischen WebGL und Software wechseln willst, ändere die URL: <code>?renderer=software</code> ist ein Notfalltest und normalerweise langsamer. Danach Seite neu laden.</div>
-      </section>
-    </div>
-
-    <div id="touch-controls" hidden aria-label="3DS-Touch-Steuerung">
-      <div class="tc-cluster tc-left">
-        <div class="tc-shoulders">
-          <button class="touch-btn tc-shoulder" type="button" data-button="10" aria-label="L">L</button>
-          <button class="touch-btn tc-shoulder tc-z" type="button" data-button="12" aria-label="ZL">ZL</button>
+        <div class="speed-control">
+            <label for="layout-gap">
+                <span>Spacing</span><output id="layout-gap-value">12px</output>
+            </label>
+            <input id="layout-gap" type="range" min="4" max="28" step="2" value="12" aria-label="Spacing between widgets">
         </div>
-        <div class="tc-main">
-          <div id="circle-pad" aria-label="Circle Pad">
-            <div id="circle-knob"></div>
-          </div>
-          <div class="touch-dpad" aria-label="Steuerkreuz">
-            <span class="touch-btn" data-dir="4">▲</span>
-            <span class="touch-btn" data-dir="6">◀</span>
-            <span class="touch-btn" data-dir="7">▶</span>
-            <span class="touch-btn" data-dir="5">▼</span>
-          </div>
+        <label class="mode-help audio-toggle">
+            <input type="checkbox" id="layout-beside-screen" checked>
+            Place widgets beside the screen when there is room
+        </label>
+        <h3 class="layout-menu-subhead">Widgets</h3>
+        <ul class="layout-widget-list" id="layout-widget-list"></ul>
+        <div class="mode-help">Drag a widget by its title to move it, drag its corner to resize it, or use the buttons here. Double-click a corner to reset that widget's size.</div>
+        <button type="button" class="btn btn-primary" id="btn-layout-reset" style="margin-top:10px;">↺ Reset to default layout</button>
+    </aside>
+    <div class="layout-menu-backdrop" id="layout-menu-backdrop" hidden></div>
+
+    <div class="main-layout">
+        <div class="canvas-panel">
+            <div id="screen-stage" class="screen-stage">
+                <canvas id="canvas" width="400" height="480"></canvas>
+                <button type="button" class="stage-fullscreen-btn" id="btn-fullscreen-stage"
+                        title="Fullscreen (Alt+Enter)" aria-label="Fullscreen">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
+                         stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>
+                    </svg>
+                </button>
+                <div class="fullscreen-overlay" id="fullscreen-overlay">
+                    <div class="fullscreen-overlay-buttons">
+                        <button type="button" class="btn btn-secondary" id="btn-fullscreen-settings"
+                                aria-expanded="false" aria-controls="fullscreen-overlay-panel">⚙ Screen sizes</button>
+                        <button type="button" class="btn btn-secondary" id="btn-fullscreen-exit">✕ Exit</button>
+                    </div>
+                    <div class="fullscreen-overlay-panel" id="fullscreen-overlay-panel" hidden></div>
+                </div>
+            </div>
+            <p style="font-size:0.7rem;color:#555;margin-top:4px;">
+                Native 400×480 — Top: 400×240, Bottom: 320×240
+                <span id="fps" style="margin-left:12px;color:#aaa;"></span>
+            </p>
         </div>
-      </div>
-      <div class="tc-cluster tc-right">
-        <div class="tc-shoulders">
-          <button class="touch-btn tc-shoulder tc-z" type="button" data-button="13" aria-label="ZR">ZR</button>
-          <button class="touch-btn tc-shoulder" type="button" data-button="11" aria-label="R">R</button>
+
+        <div class="controls-panel" id="widget-grid">
+            <div class="card" data-widget="renderer">
+                <h2>Renderer</h2>
+                <select id="renderer-mode" class="renderer-select" aria-label="Renderer mode">
+                    <option value="auto">Auto — best for this machine</option>
+                    <option value="webgl2">Accelerated (WebGL2)</option>
+                    <option value="software">Compatibility (software)</option>
+                </select>
+                <div id="renderer-mode-help" class="mode-help"></div>
+                <button type="button" id="renderer-remeasure" class="btn btn-secondary" hidden
+                        style="margin-top:8px;padding:4px 8px;font-size:0.7rem;">
+                    Re-measure this machine
+                </button>
+                <label for="resolution-scale" class="mode-help" style="display:block;margin-top:12px;margin-bottom:4px;">
+                    Internal resolution
+                </label>
+                <select id="resolution-scale" class="renderer-select" aria-label="Internal resolution">
+                    <option value="1">1x Native (fastest)</option>
+                    <option value="2">2x (800x480 top)</option>
+                    <option value="3">3x (1200x720 top)</option>
+                    <option value="4">4x (1600x960 top)</option>
+                </select>
+                <div id="resolution-scale-help" class="mode-help"></div>
+                <label for="software-detail" class="mode-help" style="display:block;margin-top:12px;margin-bottom:4px;">
+                    Software detail
+                </label>
+                <select id="software-detail" class="renderer-select" aria-label="Software detail">
+                    <option value="1">Full — every pixel</option>
+                    <option value="3">Fast — 3x3 blocks (blurry)</option>
+                </select>
+                <label for="cpu-mode" class="mode-help" style="display:block;margin-top:12px;margin-bottom:4px;">
+                    CPU
+                </label>
+                <select id="cpu-mode" class="renderer-select" aria-label="CPU">
+                    <option value="auto">Auto — compile busy code, interpreter fallback</option>
+                    <option value="interpreter">Interpreter only</option>
+                </select>
+                <div id="cpu-mode-help" class="mode-help"></div>
+            </div>
+            <div class="card" data-widget="rom">
+                <h2>📂 ROM File</h2>
+                <button type="button" class="btn btn-secondary" id="btn-browse-library" style="margin-bottom:8px;">
+                    📚 Browse Shared Library (1,945 Games)
+                </button>
+                <input type="file" id="rom-file" accept=".3ds,.3dsx,.cia,.elf,.cxi,.app,.cci">
+                <label for="rom-file" class="file-label" id="file-label">
+                    Or choose a local 3DS ROM file...
+                </label>
+                <button class="btn btn-primary" id="btn-load" disabled>Load &amp; Run</button>
+                <div id="status">Ready. Load a ROM to begin.</div>
+                <progress id="progress" max="100" value="0" hidden></progress>
+            </div>
+
+            <div class="card" data-widget="controls">
+                <h2>▶ Controls</h2>
+                <button class="btn btn-primary" id="btn-init" disabled>Initialize Emulator</button>
+                <button class="btn btn-success" id="btn-step" disabled>Step Frame</button>
+                <button class="btn btn-secondary" id="btn-run" disabled>▶ Run / Resume</button>
+                <button class="btn btn-secondary" id="btn-stop" disabled>⏹ Stop</button>
+                <button type="button" class="btn btn-secondary" id="btn-keymap">⌨ Keymap</button>
+                <label for="touch-controls-mode" class="mode-help" style="display:block;margin-top:6px;margin-bottom:4px;">
+                    On-screen controls
+                </label>
+                <select id="touch-controls-mode" class="renderer-select" aria-label="On-screen controls">
+                    <option value="auto">Auto — touch screens without a gamepad</option>
+                    <option value="on">Always show</option>
+                    <option value="off">Hide</option>
+                </select>
+                <div id="touch-controls-help" class="mode-help" aria-live="polite"></div>
+                <div class="speed-control">
+                    <label for="fast-forward">
+                        <span>Fast-forward</span><output id="fast-forward-value">1x</output>
+                    </label>
+                    <input id="fast-forward" type="range" min="1" max="4" step="1" value="1"
+                           aria-label="Fast-forward multiplier">
+                    <div class="mode-help">Target speed for cutscenes: 1x normal, up to 4x fast-forward. Actual speed depends on your device and the game.</div>
+                </div>
+            </div>
+
+            <div class="card" id="ai-player-card" data-widget="ai-player">
+                <h2>🤖 AI Player</h2>
+                <div class="mode-help">NVIDIA's NitroGen plays for you (System 1: it reacts to the top screen several times a second), and a planner can steer it (System 2: a vision-language model that reads both screens and your notes every few seconds). Your own keys and controller still work.</div>
+                <button type="button" class="btn btn-primary" id="btn-ai-play" disabled style="margin-top:8px;">🤖 Let the AI play</button>
+                <div id="ai-status" class="mode-help" aria-live="polite"></div>
+                <progress id="ai-progress" max="100" value="0" hidden></progress>
+                <div class="ai-live">
+                    <canvas id="ai-view" width="256" height="256" hidden aria-label="What the AI sees"></canvas>
+                    <div id="ai-keys" class="mode-help" hidden></div>
+                </div>
+
+                <div class="ai-section">
+                    <label for="ai-timing" class="ai-section-title">Timing</label>
+                    <select id="ai-timing" class="renderer-select" aria-label="Timing">
+                        <option value="realtime" selected>Real time — the game never waits for the AI</option>
+                        <option value="wait">Wait — the game pauses while the AI thinks</option>
+                        <option value="lockstep">Lockstep — as fast as the AI decides, every action on its frame</option>
+                    </select>
+                    <div id="ai-timing-help" class="mode-help"></div>
+                    <label class="mode-help audio-toggle">
+                        <input type="checkbox" id="ai-menu">
+                        Let it press Start and Select (never HOME)
+                    </label>
+                </div>
+
+                <div class="ai-section">
+                    <label for="ai-expert" class="ai-section-title">System 1 · NitroGen's image encoder</label>
+                    <select id="ai-expert" class="renderer-select" aria-label="Image encoder">
+                        <option value="heavy" selected>NitroGen only — as NVIDIA published it</option>
+                        <option value="gate">Mixture — faster in the games its light expert learned</option>
+                        <option value="light">Light expert only — fastest, only for those games</option>
+                    </select>
+                    <div id="ai-expert-help" class="mode-help"></div>
+                </div>
+
+                <div class="ai-section">
+                    <div class="ai-section-title">System 2 · Planner</div>
+                    <select id="ai-lookahead" class="renderer-select" aria-label="Look ahead">
+                        <option value="off">Look ahead: off — NitroGen plays straight on</option>
+                        <option value="dangers">Look ahead near dangers — learns from its failures</option>
+                        <option value="always">Look ahead always — about 20× slower than real time</option>
+                    </select>
+                    <div class="mode-help">
+                        Looking ahead pauses the game to try a few futures with NitroGen (run on, jump, dash and jump,
+                        unsteered) and plays the best one. Near dangers, NitroGen plays on its own, saving the game now and
+                        then; when it fails it goes back to a save from before and looks ahead there, and it remembers the
+                        place and the moving thing beside it, so it takes care there, and near things that look like it, the
+                        next time.
+                    </div>
+                    <div id="ai-lookahead-status" class="mode-help" aria-live="polite"></div>
+                    <button type="button" class="btn btn-secondary" id="btn-ai-forget" hidden>Forget what it learned in this game</button>
+                    <select id="ai-planner-model" class="renderer-select" aria-label="Planner model">
+                        <option value="off">Off — NitroGen plays on its own</option>
+                    </select>
+                    <label class="mode-help audio-toggle">
+                        <input type="checkbox" id="ai-planner-pause" checked>
+                        Pause the game while the planner thinks (its looks take seconds; off: the game runs on meanwhile)
+                    </label>
+                    <textarea id="ai-planner-notes" class="library-input" rows="3"
+                              aria-label="Notes for the planner"
+                              placeholder="Notes for the planner: quest log, the task at hand, manual pages…"></textarea>
+                    <progress id="ai-planner-progress" max="100" value="0" hidden></progress>
+                    <div id="ai-planner-status" class="mode-help" aria-live="polite"></div>
+                    <div class="mode-help">
+                        It steers NitroGen: where to head and which buttons to favour or avoid; in menus, dialogues and on the
+                        bottom screen it presses and touches by itself. Planner models come from huggingface.co (onnx-community,
+                        pinned revisions; Qwen3.5: Apache 2.0, LFM2.5-VL: LFM Open License v1.0) and run with Transformers.js
+                        from cdn.jsdelivr.net. Download them below.
+                    </div>
+                </div>
+
+                <div class="ai-section" id="ai-model">
+                    <label for="ai-models" class="ai-section-title">Models on this device</label>
+                    <select id="ai-models" class="renderer-select" aria-label="Models">
+                        <option value="nitrogen">NitroGen · System 1</option>
+                    </select>
+                    <div id="ai-model-info" class="mode-help"></div>
+                    <div id="ai-stored" class="mode-help ai-stored"></div>
+                    <progress id="ai-model-progress" max="100" value="0" hidden></progress>
+                    <div class="ai-model-actions">
+                        <button type="button" class="btn btn-secondary" id="btn-ai-download">⬇ Download</button>
+                        <button type="button" class="btn btn-secondary" id="btn-ai-cancel" hidden>Cancel download</button>
+                        <button type="button" class="btn btn-secondary" id="btn-ai-delete" hidden>🗑 Delete</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" id="fullscreen-card" data-widget="fullscreen">
+                <h2>⛶ Fullscreen</h2>
+                <button type="button" class="btn btn-secondary" id="btn-fullscreen">⛶ Fullscreen</button>
+                <div id="fullscreen-settings">
+                    <label for="fullscreen-arrangement" class="mode-help" style="display:block;margin-top:6px;margin-bottom:4px;">
+                        Screen arrangement
+                    </label>
+                    <select id="fullscreen-arrangement" class="renderer-select" aria-label="Fullscreen screen arrangement">
+                        <option value="auto">Auto — biggest top screen</option>
+                        <option value="side">Side by side</option>
+                        <option value="stacked">Stacked</option>
+                    </select>
+                    <div class="speed-control">
+                        <label for="fullscreen-bottom-min">
+                            <span>Bottom screen minimum</span><output id="fullscreen-bottom-min-value">40%</output>
+                        </label>
+                        <input id="fullscreen-bottom-min" type="range" min="20" max="100" step="1" value="40"
+                               aria-label="Bottom screen minimum size, percent of the top screen">
+                    </div>
+                    <div class="speed-control">
+                        <label for="fullscreen-bottom-max">
+                            <span>Bottom screen maximum</span><output id="fullscreen-bottom-max-value">70%</output>
+                        </label>
+                        <input id="fullscreen-bottom-max" type="range" min="20" max="100" step="1" value="70"
+                               aria-label="Bottom screen maximum size, percent of the top screen">
+                    </div>
+                    <div id="fullscreen-help" class="mode-help" aria-live="polite"></div>
+                </div>
+                <div class="mode-help" style="margin-top:7px;">Alt+Enter toggles fullscreen.</div>
+            </div>
+
+            <div class="card" id="audio-card" data-widget="audio">
+                <h2>🔊 Audio</h2>
+                <button type="button" class="btn btn-secondary" id="btn-sound" aria-pressed="false">🔊 Sound: On</button>
+                <div class="speed-control">
+                    <label for="audio-volume">
+                        <span>Volume</span><output id="audio-volume-value">80%</output>
+                    </label>
+                    <input id="audio-volume" type="range" min="0" max="100" step="1" value="80"
+                           aria-label="Volume">
+                </div>
+                <label for="audio-latency" class="mode-help" style="display:block;margin-top:10px;margin-bottom:4px;">
+                    Audio buffer (pacing)
+                </label>
+                <select id="audio-latency" class="renderer-select" aria-label="Audio buffer">
+                    <option value="50">50 ms — lowest latency</option>
+                    <option value="100">100 ms — balanced</option>
+                    <option value="150">150 ms — fewer dropouts</option>
+                    <option value="200">200 ms — smoothest on slow machines</option>
+                </select>
+                <label class="mode-help audio-toggle">
+                    <input type="checkbox" id="audio-stretching" checked>
+                    Time stretching: when the game runs slow, slow the sound down with it instead of letting it crackle
+                </label>
+                <div id="audio-status" class="mode-help" aria-live="polite">Audio starts when a game loads.</div>
+            </div>
+
+            <div class="card" id="local-play-card" data-widget="local-play" data-default-span="2">
+                <h2>📡 Local Play</h2>
+                <input type="text" id="local-play-name" class="renderer-select" maxlength="10"
+                       placeholder="Your name" aria-label="Your name" autocomplete="nickname">
+                <div class="local-play-row">
+                    <button type="button" class="btn btn-primary" id="btn-local-play-invite">Host: create invite</button>
+                    <button type="button" class="btn btn-secondary" id="btn-local-play-leave" disabled>Leave</button>
+                </div>
+                <textarea id="local-play-code-out" class="renderer-select" readonly
+                          placeholder="Your invite or reply code appears here" aria-label="Code to send"></textarea>
+                <button type="button" class="btn btn-secondary" id="btn-local-play-copy">Copy code</button>
+                <textarea id="local-play-code-in" class="renderer-select"
+                          placeholder="Paste an invite (to join) or a reply (as host)" aria-label="Code received"></textarea>
+                <button type="button" class="btn btn-success" id="btn-local-play-accept">Use pasted code</button>
+                <button type="button" class="btn btn-secondary" id="btn-local-play-device"
+                        title="Open a screen per player in this browser, linked through shared memory">
+                    👥 Play together on this device</button>
+                <button type="button" class="btn btn-secondary" id="btn-local-play-dlp" disabled
+                        title="Join a linked console's Download Play room with this console's own copy of the game, as the 3DS HOME Menu's Download Play does">
+                    📥 Join Download Play</button>
+                <div id="local-play-status" class="mode-help" aria-live="polite">Not linked.</div>
+                <ul id="local-play-peers"></ul>
+                <label class="mode-help audio-toggle">
+                    <input type="checkbox" id="local-play-cross-version" checked>
+                    Cross-version play: let a demo find a network hosted by the full game, and the other way round
+                </label>
+                <details id="public-lobbies" open>
+                    <summary>Public lobbies</summary>
+                    <input type="text" id="public-lobby-name" class="renderer-select" maxlength="40"
+                           placeholder="Lobby name (optional)" aria-label="Lobby name">
+                    <div class="local-play-row">
+                        <button type="button" class="btn btn-primary" id="btn-public-lobby-host">Host public lobby</button>
+                        <button type="button" class="btn btn-secondary" id="btn-public-lobby-find">Find lobbies</button>
+                    </div>
+                    <button type="button" class="btn btn-secondary" id="btn-public-lobby-stop" disabled>Stop listing / looking</button>
+                    <div id="public-lobby-status" class="mode-help" aria-live="polite">Not listed and not looking.</div>
+                    <ul id="public-lobby-list"></ul>
+                    <div class="mode-help">Lobbies are found through public WebTorrent trackers, which see the lobby name and connection details; game data still goes directly between players.</div>
+                </details>
+                <details>
+                    <summary>More options</summary>
+                    <label class="mode-help audio-toggle" style="margin-top:0;">
+                        <input type="checkbox" id="local-play-stun" checked>
+                        Look up my internet address with a public STUN server (needed outside one home network; no game data passes through it)
+                    </label>
+                    <label for="local-play-room" class="mode-help" style="display:block;margin:10px 0 4px;">Same-browser room (for testing with two tabs)</label>
+                    <div class="local-play-row">
+                        <input type="text" id="local-play-room" class="renderer-select" value="default" aria-label="Same-browser room name">
+                        <button type="button" class="btn btn-secondary" id="btn-local-play-tabs">Link tabs</button>
+                    </div>
+                </details>
+                <div class="mode-help" style="margin-top:7px;">
+                    Consoles talk to each other directly; there is no server. Load any save state before linking, then use the game's local wireless menu.
+                </div>
+            </div>
+
+            <div class="card" id="save-state-card" data-widget="save-states">
+                <h2>Save States</h2>
+                <div class="save-toolbar">
+                    <select id="save-state-slot" class="renderer-select" aria-label="Save-state slot">
+                        <option value="1">Slot 1</option>
+                        <option value="2">Slot 2</option>
+                        <option value="3">Slot 3</option>
+                        <option value="4">Slot 4</option>
+                        <option value="5">Slot 5</option>
+                        <option value="6">Slot 6</option>
+                        <option value="7">Slot 7</option>
+                        <option value="8">Slot 8</option>
+                        <option value="9">Slot 9</option>
+                        <option value="10">Slot 10</option>
+                    </select>
+                    <button class="btn btn-success" id="btn-save-state" disabled>Save current game</button>
+                    <button class="btn" id="btn-sync-lan-saves" hidden>Sync LAN saves</button>
+                </div>
+                <div id="save-storage-info" class="mode-help">Opening browser storage...</div>
+                <div id="save-state-status" class="mode-help" aria-live="polite"></div>
+                <div id="save-state-list" class="save-list"></div>
+                <div id="save-state-help" class="mode-help" style="margin-top:7px;">
+                    Saves are compressed by Azahar and kept only in this browser. Load the matching ROM before restoring.
+                </div>
+            </div>
+
+            <div class="card" data-widget="log" data-default-span="2">
+                <h2>📋 Log</h2>
+                <div class="log-box" id="log"></div>
+            </div>
         </div>
-        <div class="tc-main">
-          <div class="touch-face" aria-label="ABXY-Tasten">
-            <button class="touch-btn" type="button" data-button="9" aria-label="X">X</button>
-            <button class="touch-btn" type="button" data-button="1" aria-label="Y">Y</button>
-            <button class="touch-btn" type="button" data-button="8" aria-label="A">A</button>
-            <button class="touch-btn" type="button" data-button="0" aria-label="B">B</button>
-          </div>
-        </div>
-      </div>
-      <div class="tc-center">
-        <button class="touch-btn touch-small" type="button" data-button="2" aria-label="Select">SE</button>
-        <button class="touch-btn touch-small" type="button" data-button="3" aria-label="Start">ST</button>
-      </div>
     </div>
 
-    <div class="bottom-bar">
-      <div class="core-indicator">
-        <div class="core-dot" id="core-dot"></div>
-        <span class="core-status-text" id="core-status-text">waiting</span>
-      </div>
+    <!-- ── Shared Game Library (Internet Archive 3DS Romset) ──────── -->
+    <section class="card library-section" id="library-section">
+        <div class="library-header">
+            <div class="library-title-group">
+                <h2>🎮 Shared Game Library</h2>
+                <span class="library-badge" id="library-count-badge">Loading games...</span>
+            </div>
+            <p class="library-subtitle">
+                Search Nintendo 3DS databases on Internet Archive. Compressed archive files must be extracted before loading.
+            </p>
+        </div>
 
-      <div class="bar-sep"></div>
+        <div id="library-active-download" class="active-download-card" hidden>
+            <div class="active-download-info">
+                <span id="active-download-title">Downloading Game...</span>
+                <span id="active-download-stats" class="active-download-stats">0%</span>
+            </div>
+            <div class="progress-bar-container">
+                <div id="active-download-bar" class="progress-bar-fill"></div>
+            </div>
+            <div class="active-download-actions">
+                <span id="active-download-speed">Connecting...</span>
+                <button type="button" id="active-download-cancel" class="btn btn-secondary btn-sm">Cancel</button>
+            </div>
+        </div>
 
-      <button class="icon-btn" id="load-core" data-tip="Load Core" aria-label="Core laden" title="Core laden">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M8 2v8M5 8l3 3 3-3M2 13h12"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
+        <div id="library-ready" class="ready-card" hidden>
+            <div class="ready-header">✅ Downloaded &amp; ready to play</div>
+            <ul id="library-ready-list" class="ready-list"></ul>
+        </div>
 
-      <label class="icon-btn rom-select-btn" data-tip="ROM wählen" aria-label="ROM wählen" title="Entschlüsselte 3DS-Datei wählen (.3ds, .cci, .cxi, .app)" style="cursor: pointer">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <rect
-            x="2"
-            y="2"
-            width="12"
-            height="12"
-            rx="2.5"
-            stroke="currentColor"
-            stroke-width="1.4"
-          />
-          <path
-            d="M6 8h4M8 6v4"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-        <span class="mobile-button-label">ROM</span>
-        <input
-          id="rom-input"
-          type="file"
-          accept=".3ds,.cci,.zcci,.cxi,.zcxi,.app"
-        />
-      </label>
+        <div class="library-toolbar">
+            <div class="library-source-controls">
+                <label class="library-source-label" for="library-source">Database:</label>
+                <select id="library-source" class="library-select" aria-label="Game database">
+                    <option value="decrypted">Decrypted 3DS ROM set</option>
+                    
+                </select>
+                <span class="library-source-label">Internet Archive:</span>
+                <a id="library-source-link" class="library-source-link"
+                   href="#"
+                   target="_blank" rel="noopener"></a>
+            </div>
 
-      <label
-        class="icon-btn"
-        data-tip="Homebrew (.3dsx)"
-        style="cursor: pointer"
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M8 2L2 6v8h12V6L8 2z"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linejoin="round"
-          />
-          <path
-            d="M6 14v-4h4v4"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linejoin="round"
-          />
-        </svg>
-        <input
-          id="sd-import-files"
-          type="file"
-          accept=".3dsx,.z3dsx,.elf,.axf"
-          multiple
-        />
-      </label>
+            <div class="search-wrap">
+                <input type="text" id="library-search" class="library-input" placeholder="🔍 Search games by title (e.g. Mario, Zelda, Pokemon, Pascal)..." autocomplete="off">
+                <button type="button" id="library-search-clear" class="search-clear-btn" title="Clear search" hidden>×</button>
+            </div>
 
-      <input id="sd-import-folder" type="file" webkitdirectory hidden />
-      <div id="sd-status-text" hidden></div>
+            <div class="filter-row">
+                <div class="region-filters" id="region-filters">
+                    <button type="button" class="filter-pill active" data-region="all">All</button>
+                    <button type="button" class="filter-pill" data-region="USA">🇺🇸 USA</button>
+                    <button type="button" class="filter-pill" data-region="Europe">🇪🇺 Europe</button>
+                    <button type="button" class="filter-pill" data-region="Japan">🇯🇵 Japan</button>
+                    <button type="button" class="filter-pill" data-region="other">🌐 Other</button>
+                </div>
 
-      <button class="icon-btn" id="boot-game" data-tip="Starten" aria-label="Spiel starten" title="Spiel starten" disabled>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M4.5 3l8 5-8 5V3z" fill="currentColor" />
-        </svg>
-        <span class="mobile-button-label">Start</span>
-      </button>
+                <div class="sort-controls">
+                    <label for="library-sort" class="sort-label">Sort:</label>
+                    <select id="library-sort" class="renderer-select library-select">
+                        <option value="title-asc">Title (A → Z)</option>
+                        <option value="title-desc">Title (Z → A)</option>
+                        <option value="size-asc">Size (Smallest)</option>
+                        <option value="size-desc">Size (Largest)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
 
-      <div class="bar-sep"></div>
+        <div class="library-table-container">
+            <table class="library-table" id="library-table">
+                <thead>
+                    <tr>
+                        <th style="width: 50%;">Game Title</th>
+                        <th style="width: 15%;">Region</th>
+                        <th style="width: 15%;">Size</th>
+                        <th style="width: 20%; text-align: right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="library-list">
+                </tbody>
+            </table>
+            <div id="library-empty" class="library-empty" hidden>No matching games found.</div>
+        </div>
 
-      <button
-        class="icon-btn"
-        id="save-state-btn"
-        data-tip="Speicherstände"
-        aria-label="Speicherstände"
-        title="Speicherstände öffnen"
-        disabled
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M2 2h9l3 3v9H2V2z"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linejoin="round"
-          />
-          <rect
-            x="5"
-            y="2"
-            width="4"
-            height="3.5"
-            stroke="currentColor"
-            stroke-width="1.2"
-          />
-          <rect
-            x="3.5"
-            y="8"
-            width="9"
-            height="4.5"
-            rx="1"
-            stroke="currentColor"
-            stroke-width="1.2"
-          />
-        </svg>
-        <span class="mobile-button-label">Saves</span>
-      </button>
-
-      <button class="icon-btn" id="reset-core" data-tip="Reset" disabled>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M3 8a5 5 0 108-4.58"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-          <path
-            d="M11 3.5L8.5 1M11 3.5L8.5 6"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-
-      <button class="icon-btn" id="stop-core" data-tip="Stop" disabled>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <rect
-            x="3.5"
-            y="3.5"
-            width="9"
-            height="9"
-            rx="1.5"
-            fill="currentColor"
-          />
-        </svg>
-      </button>
-
-      <button class="icon-btn" id="unload-game" data-tip="Unload Game" disabled>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M8 14V6M5 9l3-3 3 3M2 13h12"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-
-      <button class="icon-btn" id="settings-btn" data-tip="Grafik & Leistung" aria-label="Grafik und Leistung">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M6.4 1.6h3.2l.4 1.8 1.4.8 1.7-.6 1.6 2.8-1.3 1.2v1.6l1.3 1.2-1.6 2.8-1.7-.6-1.4.8-.4 1.8H6.4L6 13.4l-1.4-.8-1.7.6-1.6-2.8 1.3-1.2V7.6L1.3 6.4 2.9 3.6l1.7.6L6 3.4l.4-1.8Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
-          <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.1"/>
-        </svg>
-        <span class="mobile-button-label">Grafik</span>
-      </button>
-
-      <button class="icon-btn" id="controls-btn" data-tip="Controls">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <rect
-            x="1.5"
-            y="4"
-            width="13"
-            height="8"
-            rx="2"
-            stroke="currentColor"
-            stroke-width="1.4"
-          />
-          <path
-            d="M5 8h2M6 7v2M10.5 8h.01M12 8h.01"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
-
-      <div class="bar-spacer"></div>
-
-      <span class="fps-label" id="meta-fps"></span>
-
-      <div class="bar-sep"></div>
-
-      <button class="icon-btn" id="fullscreen-btn" data-tip="Fullscreen">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M1.5 1.5H5M1.5 1.5V5M14.5 1.5H11M14.5 1.5V5M1.5 14.5H5M1.5 14.5V11M14.5 14.5H11M14.5 14.5V11"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
-    </div>
-
-    <div id="drop-overlay">
-      <div id="drop-inner">
-        <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-          <path
-            d="M20 6v20M12 18l8 8 8-8M6 32h28"
-            stroke="#fff"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        drop save state to load
-      </div>
-    </div>
-
-    <input id="import-state" type="file" accept=".state,.bin" />
-    <pre id="log" hidden></pre>
-    <div id="rom-name" hidden><span></span></div>
-    <div id="meta-library" hidden></div>
-    <div id="meta-rom" hidden></div>
-    <div id="meta-state-size" hidden></div>
-    <div id="meta-frame" hidden></div>
-    <div id="core-status" class="status" hidden></div>
+        <div class="library-pagination" id="library-pagination">
+            <button type="button" id="library-prev-page" class="btn btn-secondary btn-sm" disabled>&laquo; Previous</button>
+            <span id="library-page-info" class="page-info">Loading...</span>
+            <button type="button" id="library-next-page" class="btn btn-secondary btn-sm">Next &raquo;</button>
+            <select id="library-page-size" class="library-select page-size-select">
+                <option value="25">25 per page</option>
+                <option value="50" selected>50 per page</option>
+                <option value="100">100 per page</option>
+            </select>
+        </div>
+    </section>
 
     <script>
-      const DEFAULT_KEYMAP = [
-        { action: "B", code: "KeyA" },
-        { action: "Y", code: "KeyQ" },
-        { action: "Select", code: "Space" },
-        { action: "Start", code: "Enter" },
-        { action: "Up", code: "ArrowUp" },
-        { action: "Down", code: "ArrowDown" },
-        { action: "Left", code: "ArrowLeft" },
-        { action: "Right", code: "ArrowRight" },
-        { action: "A", code: "KeyZ" },
-        { action: "X", code: "KeyS" },
-        { action: "L", code: "KeyW" },
-        { action: "R", code: "ShiftRight" },
-      ];
-
-      let saved = null;
-      try {
-        saved = JSON.parse(window.localStorage.getItem("azahar-keymap-v2") || "null");
-      } catch (error) {
-        console.warn("Keyboard mapping storage is unavailable; using defaults.", error);
-      }
-      const currentMap = saved || DEFAULT_KEYMAP.map((e) => ({ ...e }));
-
-      function keyLabel(code) {
-        return code
-          .replace("Key", "")
-          .replace("Arrow", "")
-          .replace("Digit", "")
-          .replace("ShiftRight", "R-Shift");
-      }
-
-      function renderControls() {
-        const list = document.getElementById("controls-list");
-        list.innerHTML = "";
-        currentMap.forEach((entry, i) => {
-          const row = document.createElement("div");
-          row.style.cssText =
-            "display:flex;align-items:center;justify-content:space-between;gap:12px;";
-          const label = document.createElement("span");
-          label.style.cssText =
-            "font-size:13px;font-weight:600;letter-spacing:0.04em;width:80px;";
-          label.textContent = entry.action;
-          const btn = document.createElement("button");
-          btn.style.cssText =
-            'font-family:"DM Mono",monospace;font-size:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#e8e8e8;border-radius:6px;padding:6px 14px;cursor:pointer;min-width:110px;transition:border-color 0.15s;';
-          btn.textContent = keyLabel(entry.code);
-          btn.addEventListener("click", () => {
-            btn.textContent = "...";
-            btn.style.borderColor = "rgba(255,255,255,0.35)";
-            const handler = (e) => {
-              e.preventDefault();
-              currentMap[i].code = e.code;
-              try {
-                window.localStorage.setItem("azahar-keymap-v2", JSON.stringify(currentMap));
-              } catch (error) {
-                console.warn("Could not save keyboard mapping.", error);
-              }
-              window.__applyKeymap?.(currentMap);
-              renderControls();
-              window.removeEventListener("keydown", handler);
-            };
-            window.addEventListener("keydown", handler);
-          });
-          row.append(label, btn);
-          list.appendChild(row);
-        });
-      }
-
-      document.getElementById("controls-btn").addEventListener("click", () => {
-        const m = document.getElementById("controls-modal");
-        m.style.display = "flex";
-        renderControls();
-      });
-
-      document
-        .getElementById("controls-close")
-        .addEventListener("click", () => {
-          document.getElementById("controls-modal").style.display = "none";
-        });
-
-      window.__applyKeymap = function (map) {
-        if (!window.__keymapRef) return;
-        window.__keymapRef.clear();
-        map.forEach(({ action, code }, i) => window.__keymapRef.set(code, i));
-      };
+        // Start with the fastest renderer. A fresh-document software mode is
+        // retained for automatic recovery and explicit compatibility use.
+        const softwareMode = new URLSearchParams(location.search).get('renderer') === 'software';
+        window.AzaharWebConfig = softwareMode ?
+            {renderer: 'software', artifact: 'azahar'} :
+            {renderer: 'webgl2', artifact: 'azahar_webgl2',
+             softwareFallbackUrl: 'index.html?renderer=software'};
     </script>
-
+    <script src="azahar_savestates.js"></script>
+    <script src="azahar_scheduler.js"></script>
+    <script src="azahar_romfs.js"></script>
+    <script src="azahar_audio.js"></script>
+    <script src="azahar_cpu_jit.js"></script>
+    <script src="azahar_ui.js"></script>
+    <script src="azahar_input.js"></script>
+    <script src="azahar_ai_player.js"></script>
+    <script src="azahar_ai_planner.js"></script>
+    <script src="azahar_ai_lookahead.js"></script>
+    <script src="azahar_fullscreen.js"></script>
+    <script src="azahar_touch_controls.js"></script>
+    <script src="azahar_library.js"></script>
+    <script src="azahar_shared_link.js"></script>
+    <script src="azahar_netplay.js"></script>
+    <script src="azahar_split_seat.js"></script>
+    <script src="azahar_lobbies.js"></script>
+    <script src="azahar_layout.js"></script>
     <script>
-      const boot = document.getElementById("boot-screen");
-      const app = document.getElementById("app");
-      const embedMode =
-        new URLSearchParams(window.location.search).get("embed") === "1";
-
-      if (embedMode) {
-        document.body.classList.add("embed");
-        app.classList.add("visible");
-        boot.remove();
-      } else {
-        setTimeout(() => {
-          boot.style.transition = "opacity 0.6s ease";
-          boot.style.opacity = "0";
-          app.classList.add("visible");
-          setTimeout(() => boot.remove(), 650);
-        }, 5100);
-      }
-
-      document
-        .getElementById("fullscreen-btn")
-        .addEventListener("click", () => {
-          if (!document.fullscreenElement)
-            document.documentElement.requestFullscreen();
-          else document.exitFullscreen();
+        document.getElementById('btn-browse-library')?.addEventListener('click', () => {
+            const lib = document.getElementById('library-section');
+            if (lib) {
+                lib.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                document.getElementById('library-search')?.focus();
+            }
         });
-
-      const dropOverlay = document.getElementById("drop-overlay");
-
-      window.addEventListener("dragenter", (e) => {
-        e.preventDefault();
-        dropOverlay.classList.add("active");
-      });
-      dropOverlay.addEventListener("dragleave", (e) => {
-        if (!dropOverlay.contains(e.relatedTarget))
-          dropOverlay.classList.remove("active");
-      });
-      dropOverlay.addEventListener("dragover", (e) => e.preventDefault());
-      dropOverlay.addEventListener("drop", (e) => {
-        e.preventDefault();
-        dropOverlay.classList.remove("active");
-        const file = e.dataTransfer.files[0];
-        if (!file) return;
-        const input = document.getElementById("import-state");
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        input.files = dt.files;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-
-      const coreDot = document.getElementById("core-dot");
-      const coreText = document.getElementById("core-status-text");
-
-      const coreStatusStub = document.getElementById("core-status");
-      Object.defineProperty(coreStatusStub, "className", {
-        set(val) {
-          this._cn = val;
-          const kind = val.replace("status", "").trim();
-          const map = { ready: "ok", error: "err", "": "warn" };
-          coreDot.className = "core-dot " + (map[kind] ?? kind);
-        },
-        get() {
-          return this._cn || "status";
-        },
-        configurable: true,
-      });
     </script>
-
-    <script src="./app.js?v=perf2"></script>
-  </body>
+</body>
 </html>

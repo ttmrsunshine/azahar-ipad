@@ -1,4 +1,9 @@
-# Azahar Web – iPad Edition (inoffizieller Web-Port)
+# Azahar Web – iPad Edition
+
+Die Startseite nutzt jetzt die schnellere Engine aus [Shubin123/azahar_web](https://github.com/Shubin123/azahar_web) (ARM-Code wird zur Laufzeit in WebAssembly kompiliert, Threads, WebGL2). Die geteilte Online-Spielebibliothek und der KI-Spieler sind entfernt; es werden nur eigene, selbst erstellte Spieldateien geladen.
+
+Die alte Version liegt weiter unter `/classic/`.
+
 
 Diese Version basiert auf dem vom Nutzer bereitgestellten Azahar-Web-Projekt. Sie enthält den vorhandenen Libretro-WebAssembly-Core, eine Touch-Steuerung und eine Browser-Oberfläche für Spielauswahl, Grafikprofile und Speicherstände.
 
