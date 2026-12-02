@@ -34,6 +34,13 @@
     try { sharp = localStorage.getItem(SHARP_KEY) === '1'; } catch (_) {}
     window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 1;
 
+    // 30 FPS mode (default on): the emulator runs on every second refresh with a
+    // longer work slice; see azahar_scheduler.js.
+    const CAP_KEY = 'ipad-cap30';
+    let cap30 = true;
+    try { cap30 = localStorage.getItem(CAP_KEY) !== '0'; } catch (_) {}
+    window.AZ_FRAME_DIVIDER = cap30 ? 2 : 1;
+
     const shell = document.createElement('div');
     shell.id = 'ipad-shell';
     shell.innerHTML = `
@@ -61,6 +68,7 @@
           <button type="button" class="ipad-item" id="ipad-resume">▶ Weiterspielen</button>
           <button type="button" class="ipad-item" id="ipad-save">💾 Spielstand speichern</button>
           <button type="button" class="ipad-item" id="ipad-sound">🔊 Ton: an</button>
+          <button type="button" class="ipad-item" id="ipad-cap">🎯 30-FPS-Modus: an</button>
           <button type="button" class="ipad-item" id="ipad-sharp">🔋 Bild: Akku sparen</button>
           <button type="button" class="ipad-item" id="ipad-mp">👥 Mit Freund spielen (WLAN)</button>
           <button type="button" class="ipad-item" id="ipad-other">📂 Anderes Spiel</button>
@@ -228,6 +236,16 @@
         try { localStorage.setItem(SHARP_KEY, sharp ? '1' : '0'); } catch (_) {}
         window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 1;
         syncSharp();
+    function syncCap() {
+        $('ipad-cap').textContent = cap30 ? '🎯 30-FPS-Modus: an (empfohlen)' : '🎯 30-FPS-Modus: aus (60 Hz)';
+    }
+    $('ipad-cap').addEventListener('click', () => {
+        cap30 = !cap30;
+        try { localStorage.setItem(CAP_KEY, cap30 ? '1' : '0'); } catch (_) {}
+        window.AZ_FRAME_DIVIDER = cap30 ? 2 : 1;
+        syncCap();
+    });
+    syncCap();
         window.dispatchEvent(new Event('resize'));
     });
     syncSharp();
