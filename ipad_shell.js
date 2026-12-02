@@ -48,7 +48,7 @@
         <div class="ipad-card">
           <div class="ipad-logo"><span>3DS</span></div>
           <h1>Spiel starten</h1>
-          <p class="ipad-sub">Wähle deine eigene, entschlüsselte Spieldatei (.3ds, .cci, .cxi). Grafik und Leistung stellen sich automatisch ein.</p>
+          <p class="ipad-sub">Wähle deine eigene, entschlüsselte Spieldatei (.3ds, .cci, .cxi oder .cia). Grafik und Leistung stellen sich automatisch ein.</p>
           <label for="rom-file" class="ipad-primary" id="ipad-pick">Spiel öffnen</label>
           <div class="ipad-status" id="ipad-status">Emulator wird vorbereitet …</div>
           <div class="ipad-bar" id="ipad-bar" hidden><div></div></div>
@@ -81,6 +81,15 @@
           <div class="ipad-menu-head"><strong>Mit Freund spielen</strong><span class="ipad-fps" id="ipad-mp-status">Nicht verbunden</span></div>
           <p class="ipad-note">Beide brauchen ihr eigenes Spiel und diese Seite offen, am besten im selben WLAN. Danach im Spiel „Lokales Spiel / Local Play“ wählen.</p>
           <input id="ipad-mp-name" class="ipad-input" maxlength="10" placeholder="Dein Name" autocomplete="nickname">
+          <div class="ipad-section">🌍 Spieler finden</div>
+          <div class="ipad-row">
+            <button type="button" class="ipad-item" id="ipad-pub-host">🙋 Mich verfügbar machen</button>
+            <button type="button" class="ipad-item" id="ipad-pub-find">🔎 Spieler suchen</button>
+          </div>
+          <ul id="ipad-pub-list" class="ipad-list"></ul>
+          <button type="button" class="ipad-item ipad-muted" id="ipad-pub-stop" hidden>Nicht mehr verfügbar / Suche stoppen</button>
+          <p class="ipad-note" id="ipad-pub-note">Andere sehen deinen Namen und dein Spiel. Gespielt wird direkt zwischen euch.</p>
+          <div class="ipad-section">🔑 Mit Code verbinden</div>
           <div class="ipad-row">
             <button type="button" class="ipad-item" id="ipad-mp-host">📨 Ich lade ein</button>
             <button type="button" class="ipad-item" id="ipad-mp-join">📥 Ich trete bei</button>
@@ -282,6 +291,7 @@
         if (lpName && !$('ipad-mp-name').value) $('ipad-mp-name').value = lpName.value || '';
         mpPanel.hidden = false;
         mpRefresh();
+        pubRender();
         clearInterval(mpTimer);
         mpTimer = setInterval(mpRefresh, 500);
     });
@@ -327,6 +337,53 @@
         }
         $('ipad-mp-copy').click();
     });
+    // Public player list (the engine's lobby finder over public WebTorrent trackers).
+    const pubList = $('ipad-pub-list');
+    function pubRender() {
+        const lob = window.AzaharLobbies;
+        if (!lob) return;
+        const st = lob.status();
+        $('ipad-pub-stop').hidden = !st.role;
+        const up = st.trackers.filter((t) => t.open).length;
+        let note = 'Andere sehen deinen Namen und dein Spiel. Gespielt wird direkt zwischen euch.';
+        if (st.role && !up) note = 'Verbinde mit der Spielerliste …';
+        else if (st.role === 'host') note = `Du bist verfügbar als „${st.lobbyName || 'Spieler'}“. Wenn jemand beitritt, im Spiel „Lokales Spiel“ öffnen.`;
+        else if (st.role === 'browse') note = st.lobbies.length ? 'Tippe auf „Beitreten“.' : 'Suche nach Spielern …';
+        $('ipad-pub-note').textContent = note;
+        const own = window.AzaharNetplay?.titleId?.();
+        pubList.replaceChildren(...st.lobbies.map((l) => {
+            const li = document.createElement('li');
+            const same = !own || l.title === own;
+            const label = document.createElement('span');
+            label.textContent = `${l.name} · ${l.players}/${l.max}${same ? '' : ' · anderes Spiel'}`;
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ipad-join';
+            b.textContent = 'Beitreten';
+            b.disabled = l.players >= l.max;
+            b.addEventListener('click', () => { lob.join(l.host); $('ipad-pub-note').textContent = `Trete ${l.name} bei …`; });
+            li.append(label, b);
+            return li;
+        }));
+    }
+    function lobbyName() {
+        const n = ($('ipad-mp-name').value || '').trim();
+        return n || 'iPad-Spieler';
+    }
+    $('ipad-pub-host').addEventListener('click', async () => {
+        try { await window.AzaharLobbies?.host(lobbyName()); } catch (e) { $('ipad-pub-note').textContent = e.message || String(e); }
+        pubRender();
+    });
+    $('ipad-pub-find').addEventListener('click', async () => {
+        try { await window.AzaharLobbies?.browse(); } catch (e) { $('ipad-pub-note').textContent = e.message || String(e); }
+        pubRender();
+    });
+    $('ipad-pub-stop').addEventListener('click', () => { window.AzaharLobbies?.stop(); pubRender(); });
+    window.AzaharLobbies?.addEventListener?.('change', pubRender);
+    window.AzaharLobbies?.addEventListener?.('joined', ({detail}) => {
+        $('ipad-pub-note').textContent = `Verbunden mit ${detail.name}. Im Spiel „Lokales Spiel“ öffnen.`;
+    });
+
     $('ipad-mp-leave').addEventListener('click', () => {
         $('btn-local-play-leave')?.click();
         mpRole = '';

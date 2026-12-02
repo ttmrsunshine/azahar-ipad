@@ -1272,6 +1272,11 @@
   .ipad-row[hidden] { display: none; }
   .ipad-input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 13px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.3); color: #fff; font: 15px -apple-system, Arial, sans-serif; resize: vertical; }
   #ipad-mp-panel .ipad-menu-card { max-height: 90dvh; overflow: auto; }
+  .ipad-section { margin: 14px 4px 8px; font-size: 13px; font-weight: 700; color: #cfe0ff; text-transform: uppercase; letter-spacing: .04em; }
+  .ipad-list { list-style: none; margin: 0 0 8px; padding: 0; }
+  .ipad-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-bottom: 6px; border-radius: 12px; background: rgba(255,255,255,.05); font-size: 15px; }
+  .ipad-join { border: 0; border-radius: 10px; padding: 8px 12px; background: #35c46a; color: #04130a; font-weight: 700; }
+  .ipad-join:disabled { opacity: .4; }
   .ipad-back { position: fixed; z-index: 2000; left: 12px; bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 0; background: #e94560; color: #fff; font-weight: 700; }
   .ipad-back[hidden] { display: none; }
   /* Hide the engine's own overlay buttons in the simple fullscreen view. */
@@ -1768,7 +1773,6 @@
     <script src="azahar_audio.js"></script>
     <script src="azahar_cpu_jit.js"></script>
     <script src="azahar_ui.js"></script>
-    <script src="ipad_shell.js"></script>
     <script src="azahar_input.js"></script>
     <script src="azahar_ai_player.js"></script>
     <script src="azahar_ai_planner.js"></script>
@@ -1790,5 +1794,6 @@
             }
         });
     </script>
+    <script src="ipad_shell.js"></script>
 </body>
 </html>
