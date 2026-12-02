@@ -1267,6 +1267,11 @@
   .ipad-item:active { background: rgba(255,255,255,.12); }
   .ipad-item.ipad-muted { color: #9fb0d0; font-weight: 500; }
   .ipad-note { margin: 6px 4px 2px; font-size: 12px; color: #7d8db0; line-height: 1.4; }
+  .ipad-row { display: flex; gap: 8px; }
+  .ipad-row .ipad-item { flex: 1; text-align: center; }
+  .ipad-row[hidden] { display: none; }
+  .ipad-input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 13px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.3); color: #fff; font: 15px -apple-system, Arial, sans-serif; resize: vertical; }
+  #ipad-mp-panel .ipad-menu-card { max-height: 90dvh; overflow: auto; }
   .ipad-back { position: fixed; z-index: 2000; left: 12px; bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 0; background: #e94560; color: #fff; font-weight: 700; }
   .ipad-back[hidden] { display: none; }
   /* Hide the engine's own overlay buttons in the simple fullscreen view. */

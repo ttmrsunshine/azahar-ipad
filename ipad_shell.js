@@ -62,9 +62,34 @@
           <button type="button" class="ipad-item" id="ipad-save">💾 Spielstand speichern</button>
           <button type="button" class="ipad-item" id="ipad-sound">🔊 Ton: an</button>
           <button type="button" class="ipad-item" id="ipad-sharp">🔋 Bild: Akku sparen</button>
+          <button type="button" class="ipad-item" id="ipad-mp">👥 Mit Freund spielen (WLAN)</button>
           <button type="button" class="ipad-item" id="ipad-other">📂 Anderes Spiel</button>
           <button type="button" class="ipad-item ipad-muted" id="ipad-adv2">⚙ Erweiterte Einstellungen</button>
           <p class="ipad-note" id="ipad-note">Das Spiel ist pausiert, solange dieses Menü offen ist.</p>
+        </div>
+      </div>
+      <div id="ipad-mp-panel" class="ipad-menu" hidden>
+        <div class="ipad-menu-card">
+          <div class="ipad-menu-head"><strong>Mit Freund spielen</strong><span class="ipad-fps" id="ipad-mp-status">Nicht verbunden</span></div>
+          <p class="ipad-note">Beide brauchen ihr eigenes Spiel und diese Seite offen, am besten im selben WLAN. Danach im Spiel „Lokales Spiel / Local Play“ wählen.</p>
+          <input id="ipad-mp-name" class="ipad-input" maxlength="10" placeholder="Dein Name" autocomplete="nickname">
+          <div class="ipad-row">
+            <button type="button" class="ipad-item" id="ipad-mp-host">📨 Ich lade ein</button>
+            <button type="button" class="ipad-item" id="ipad-mp-join">📥 Ich trete bei</button>
+          </div>
+          <div id="ipad-mp-step" hidden>
+            <p class="ipad-note" id="ipad-mp-hint"></p>
+            <div class="ipad-row" id="ipad-mp-out-row" hidden>
+              <button type="button" class="ipad-item" id="ipad-mp-share">📤 Code senden</button>
+              <button type="button" class="ipad-item" id="ipad-mp-copy">📋 Kopieren</button>
+            </div>
+            <textarea id="ipad-mp-in" class="ipad-input" rows="3" placeholder="Code vom Freund hier einfügen"></textarea>
+            <button type="button" class="ipad-item" id="ipad-mp-accept">✅ Code verwenden</button>
+          </div>
+          <div class="ipad-row">
+            <button type="button" class="ipad-item ipad-muted" id="ipad-mp-leave">Trennen</button>
+            <button type="button" class="ipad-item" id="ipad-mp-close">Zurück zum Spiel</button>
+          </div>
         </div>
       </div>
       <button type="button" id="ipad-back" class="ipad-back" hidden>← Einfache Ansicht</button>`;
@@ -207,6 +232,89 @@
     });
     syncSharp();
     $('ipad-other').addEventListener('click', () => { closeMenu(); romInput.click(); });
+
+    // ---- Multiplayer over WLAN (wraps the engine's Local Play card) ----
+    const mpPanel = $('ipad-mp-panel');
+    const lpName = $('local-play-name'), lpOut = $('local-play-code-out'), lpIn = $('local-play-code-in');
+    const lpStatus = $('local-play-status');
+    let mpRole = '';
+    function lpStatusText() {
+        const t = (lpStatus?.textContent || '').trim();
+        if (!t || /^Not linked/i.test(t)) return 'Nicht verbunden';
+        if (/link|connected|peer|joined/i.test(t)) return t.length > 40 ? 'Verbunden' : t;
+        return t.length > 40 ? t.slice(0, 40) + '…' : t;
+    }
+    function mpRefresh() {
+        $('ipad-mp-status').textContent = lpStatusText();
+        const code = (lpOut?.value || '').trim();
+        $('ipad-mp-out-row').hidden = !code;
+        if (mpRole === 'host') {
+            $('ipad-mp-hint').textContent = code
+                ? '1. Schick deinem Freund diesen Code (AirDrop/Nachricht). 2. Füge unten seinen Antwort-Code ein.'
+                : 'Einladung wird erstellt …';
+        } else if (mpRole === 'join') {
+            $('ipad-mp-hint').textContent = code
+                ? 'Schick diesen Antwort-Code zurück an deinen Freund. Er fügt ihn bei sich ein.'
+                : 'Füge die Einladung deines Freundes unten ein und tippe auf „Code verwenden“.';
+        }
+    }
+    let mpTimer = 0;
+    $('ipad-mp').addEventListener('click', () => {
+        closeMenu();
+        if (lpName && !$('ipad-mp-name').value) $('ipad-mp-name').value = lpName.value || '';
+        mpPanel.hidden = false;
+        mpRefresh();
+        clearInterval(mpTimer);
+        mpTimer = setInterval(mpRefresh, 500);
+    });
+    function closeMp() { mpPanel.hidden = true; clearInterval(mpTimer); }
+    $('ipad-mp-close').addEventListener('click', closeMp);
+    $('ipad-mp-name').addEventListener('input', () => {
+        if (!lpName) return;
+        lpName.value = $('ipad-mp-name').value;
+        lpName.dispatchEvent(new Event('input', {bubbles: true}));
+        lpName.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    $('ipad-mp-host').addEventListener('click', () => {
+        mpRole = 'host';
+        $('ipad-mp-step').hidden = false;
+        $('btn-local-play-invite')?.click();
+        mpRefresh();
+    });
+    $('ipad-mp-join').addEventListener('click', () => {
+        mpRole = 'join';
+        $('ipad-mp-step').hidden = false;
+        if (lpOut) lpOut.value = '';
+        mpRefresh();
+    });
+    $('ipad-mp-accept').addEventListener('click', () => {
+        const code = $('ipad-mp-in').value.trim();
+        if (!code || !lpIn) return;
+        lpIn.value = code;
+        lpIn.dispatchEvent(new Event('input', {bubbles: true}));
+        $('btn-local-play-accept')?.click();
+        $('ipad-mp-in').value = '';
+        setTimeout(mpRefresh, 300);
+    });
+    $('ipad-mp-copy').addEventListener('click', async () => {
+        const code = lpOut?.value || '';
+        try { await navigator.clipboard.writeText(code); $('ipad-mp-copy').textContent = '✔ Kopiert'; }
+        catch (_) { $('btn-local-play-copy')?.click(); }
+        setTimeout(() => { $('ipad-mp-copy').textContent = '📋 Kopieren'; }, 1500);
+    });
+    $('ipad-mp-share').addEventListener('click', async () => {
+        const code = lpOut?.value || '';
+        if (navigator.share) {
+            try { await navigator.share({text: code}); return; } catch (_) { return; }
+        }
+        $('ipad-mp-copy').click();
+    });
+    $('ipad-mp-leave').addEventListener('click', () => {
+        $('btn-local-play-leave')?.click();
+        mpRole = '';
+        $('ipad-mp-step').hidden = true;
+        setTimeout(mpRefresh, 300);
+    });
 
     // Battery: stop emulating while the tab is in the background.
     let pausedByHide = false;
