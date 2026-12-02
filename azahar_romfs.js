@@ -47,7 +47,21 @@
             const bytes = new Uint8Array(data);
             let readAt;
             let handle;
-            if (mode === 'staged') {
+            if (mode === 'opfs') {
+                // iPad edition: the game already lives in private storage
+                // (the library); read that file directly instead of copying it.
+                try {
+                    const root = await navigator.storage.getDirectory();
+                    const dir = await root.getDirectoryHandle(directory);
+                    const file = await dir.getFileHandle(name);
+                    handle = await file.createSyncAccessHandle();
+                } catch (error) {
+                    try { handle?.close(); } catch (_) {}
+                    postMessage({ error: String(error && error.message || error) });
+                    return;
+                }
+                readAt = (start, end) => handle.read(bytes.subarray(0, end - start), { at: start });
+            } else if (mode === 'staged') {
                 // Copy the Blob into a private file; reads then come from disk
                 // without the main thread's help.
                 let dir;
@@ -159,7 +173,7 @@
 
     // Starts a reader worker in `mode` ('direct' or 'staged') and resolves once
     // it serves reads, to { worker, staged, readRange, probe }.
-    function startReader(blob, mode, onProgress) {
+    function startReader(blob, mode, onProgress, opfsTarget = null) {
         if (typeof SharedArrayBuffer === 'undefined') {
             return Promise.reject(new Error('Lazy ROM loading needs a cross-origin isolated page.'));
         }
@@ -208,6 +222,7 @@
                     resolve({
                         worker,
                         staged: mode === 'staged',
+                        opfs: mode === 'opfs',
                         stagedName: stagingName,
                         control,
                         readRange: (offset, length) => request(offset, length),
@@ -217,7 +232,8 @@
             };
             worker.onerror = event => reject(new Error(event.message || 'ROM reader worker failed'));
             worker.postMessage({ mode, blob, control, offsetBox, data,
-                                 directory: STAGING_DIRECTORY, name: stagingName });
+                                 directory: opfsTarget ? opfsTarget.directory : STAGING_DIRECTORY,
+                                 name: opfsTarget ? opfsTarget.name : stagingName });
         });
     }
 
@@ -245,6 +261,15 @@
         if (blob.size === 0 || direct.probe() !== null) return direct;
         // The probe read is still pending; discard the worker and its buffers.
         direct.worker.terminate();
+        // A game from the library is already in private storage: read it there.
+        const storedName = storeFileNames.get(blob);
+        if (storedName) {
+            try {
+                return await startReader(blob, 'opfs', onProgress, { directory: STORE_DIRECTORY, name: storedName });
+            } catch (error) {
+                console.warn(`Direct read of the stored game failed (${error.message}); copying it.`);
+            }
+        }
         if (!navigator.storage?.getDirectory) {
             throw new Error('This browser cannot read the ROM file while the game runs.');
         }
@@ -320,6 +345,7 @@
     // Files that already live in this origin's private storage (library
     // downloads); staging them again would only duplicate them.
     const storeFiles = new WeakSet();
+    const storeFileNames = new WeakMap();
 
     async function hasRoomFor(bytes) {
         try {
@@ -423,6 +449,7 @@
                 await writable.close();
                 const file = await handle.getFile();
                 storeFiles.add(file);
+                storeFileNames.set(file, `${key}.rom`);
                 return file;
             },
             async abort() {
@@ -459,6 +486,7 @@
             const meta = JSON.parse(await (await (await directory.getFileHandle(`${key}.json`)).getFile()).text());
             const file = await (await directory.getFileHandle(`${key}.rom`)).getFile();
             storeFiles.add(file);
+            storeFileNames.set(file, `${key}.rom`);
             return { file, meta };
         } catch (_) {
             return null;

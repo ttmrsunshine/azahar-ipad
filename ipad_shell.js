@@ -45,14 +45,32 @@
     shell.id = 'ipad-shell';
     shell.innerHTML = `
       <div id="ipad-start" class="ipad-start">
-        <div class="ipad-card">
-          <div class="ipad-logo"><span>3DS</span></div>
-          <h1>Spiel starten</h1>
-          <p class="ipad-sub">Wähle deine eigene, entschlüsselte Spieldatei (.3ds, .cci, .cxi oder .cia). Grafik und Leistung stellen sich automatisch ein.</p>
-          <label for="rom-file" class="ipad-primary" id="ipad-pick">Spiel öffnen</label>
+        <div class="ipad-home" id="ipad-home">
+          <div class="ipad-home-head">
+            <div>
+              <h1>Meine Spiele</h1>
+              <div class="ipad-sub" id="ipad-usage">&nbsp;</div>
+            </div>
+            <button type="button" class="ipad-pill" id="ipad-edit">Bearbeiten</button>
+          </div>
+          <div class="ipad-grid" id="ipad-grid"></div>
+          <div class="ipad-empty" id="ipad-empty" hidden>
+            Noch keine Spiele. Tippe auf <b>+</b>, um deine eigene, entschlüsselte Spieldatei
+            (.3ds, .cci, .cxi oder .cia) hinzuzufügen. Sie wird einmal in den Browser-Speicher kopiert
+            und steht danach immer hier.
+          </div>
+          <div class="ipad-home-foot">
+            <label for="rom-file" class="ipad-link">Einmalig ohne Speichern spielen</label>
+            <button type="button" class="ipad-link" id="ipad-advanced">Erweiterte Einstellungen</button>
+          </div>
+          <input type="file" id="ipad-add" accept=".3ds,.cci,.cxi,.cia,.3dsx,.app,.elf" multiple hidden>
+        </div>
+        <div class="ipad-card" id="ipad-loading" hidden>
+          <div class="ipad-logo" id="ipad-load-icon"><span>3DS</span></div>
+          <h1 id="ipad-load-title">Spiel wird geladen</h1>
           <div class="ipad-status" id="ipad-status">Emulator wird vorbereitet …</div>
           <div class="ipad-bar" id="ipad-bar" hidden><div></div></div>
-          <button type="button" class="ipad-link" id="ipad-advanced">Erweiterte Einstellungen</button>
+          <button type="button" class="ipad-link" id="ipad-cancel">Zurück zum Home-Menü</button>
         </div>
       </div>
       <div id="ipad-fps-live" class="ipad-fps-live" hidden></div>
@@ -71,7 +89,7 @@
           <button type="button" class="ipad-item" id="ipad-cap">🎯 30-FPS-Modus: an</button>
           <button type="button" class="ipad-item" id="ipad-sharp">🔋 Bild: Akku sparen</button>
           <button type="button" class="ipad-item" id="ipad-mp">👥 Mit Freund spielen (WLAN)</button>
-          <button type="button" class="ipad-item" id="ipad-other">📂 Anderes Spiel</button>
+          <button type="button" class="ipad-item" id="ipad-other">🏠 Zum Home-Menü</button>
           <button type="button" class="ipad-item ipad-muted" id="ipad-adv2">⚙ Erweiterte Einstellungen</button>
           <p class="ipad-note" id="ipad-note">Das Spiel ist pausiert, solange dieses Menü offen ist.</p>
         </div>
@@ -138,10 +156,14 @@
     backBtn.addEventListener('click', () => setSimple(true));
 
     // Mirror the page's status and progress onto the start screen.
+    let importing = false;
     function mirror() {
+        if (importing) return;
         if (statusEl) {
             let text = statusEl.textContent || '';
-            if (/Emulator ready|Choose a ROM/i.test(text)) text = 'Bereit – tippe auf „Spiel öffnen“.';
+            if (/Emulator ready|Choose a ROM/i.test(text)) text = 'Emulator bereit …';
+            else if (/Starting a fresh emulator session/i.test(text)) text = 'Spiel wird gestartet …';
+            else if (/Loading cached/i.test(text)) text = 'Spiel wird aus dem Speicher geladen …';
             else if (/Copying ROM into browser storage/i.test(text)) text = 'Spiel wird in den Browser-Speicher kopiert … (nur beim ersten Mal)';
             else if (/Booting game|Loading|Mount|ROM ready/i.test(text)) text = 'Spiel wird geladen …';
             statusOut.textContent = text;
@@ -163,11 +185,128 @@
     if (progressEl) new MutationObserver(mirror).observe(progressEl, {attributes: true});
     mirror();
 
+    // ---------- Home menu ----------
+    const home = $('ipad-home');
+    const loading = $('ipad-loading');
+    const grid = $('ipad-grid');
+    let editing = false;
+
+    function showLoading(title, icon) {
+        home.hidden = true;
+        loading.hidden = false;
+        $('ipad-load-title').textContent = title || 'Spiel wird geladen';
+        const ic = $('ipad-load-icon');
+        ic.innerHTML = icon ? `<img src="${icon}" alt="">` : '<span>3DS</span>';
+        ic.classList.toggle('has-img', !!icon);
+    }
+
+    const fmtGB = (b) => b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : `${Math.round(b / 1048576)} MB`;
+
+    async function renderHome() {
+        const lib = window.IpadLibrary;
+        if (!lib) return;
+        let games = [];
+        try { games = await lib.list(); } catch (e) { console.warn(e); }
+        const tiles = games.map((g) => {
+            const t = document.createElement('button');
+            t.type = 'button';
+            t.className = 'ipad-tile';
+            const art = document.createElement('div');
+            art.className = 'ipad-tile-art';
+            if (g.icon) { const img = document.createElement('img'); img.src = g.icon; img.alt = ''; art.append(img); }
+            else art.textContent = (g.title || g.name || '?').slice(0, 1).toUpperCase();
+            const name = document.createElement('div');
+            name.className = 'ipad-tile-name';
+            name.textContent = g.title || g.name;
+            const size = document.createElement('div');
+            size.className = 'ipad-tile-size';
+            size.textContent = fmtGB(g.size || 0);
+            const del = document.createElement('span');
+            del.className = 'ipad-tile-del';
+            del.textContent = '✕';
+            t.append(art, name, size, del);
+            t.addEventListener('click', async () => {
+                if (editing) {
+                    if (!confirm(`„${g.title || g.name}“ vom iPad löschen?`)) return;
+                    await lib.remove(g.key);
+                    renderHome();
+                    return;
+                }
+                showLoading(g.title || g.name, g.icon);
+                $('ipad-title').textContent = g.title || g.name;
+                statusOut.textContent = 'Spiel wird gestartet …';
+                window.AzaharUI.restartWithPlayable(g.url);
+            });
+            return t;
+        });
+        const add = document.createElement('label');
+        add.className = 'ipad-tile ipad-tile-add';
+        add.htmlFor = 'ipad-add';
+        add.innerHTML = '<div class="ipad-tile-art">+</div><div class="ipad-tile-name">Spiel hinzufügen</div><div class="ipad-tile-size">&nbsp;</div>';
+        grid.replaceChildren(...tiles, add);
+        grid.classList.toggle('is-editing', editing);
+        $('ipad-empty').hidden = games.length > 0;
+        $('ipad-edit').hidden = games.length === 0;
+        const u = await lib.usage();
+        $('ipad-usage').textContent = u && u.quota
+            ? `${games.length} ${games.length === 1 ? 'Spiel' : 'Spiele'} · ${fmtGB(u.usage)} von ${fmtGB(u.quota)} belegt`
+            : `${games.length} ${games.length === 1 ? 'Spiel' : 'Spiele'}`;
+    }
+
+    $('ipad-edit').addEventListener('click', () => {
+        editing = !editing;
+        $('ipad-edit').textContent = editing ? 'Fertig' : 'Bearbeiten';
+        grid.classList.toggle('is-editing', editing);
+    });
+
+    $('ipad-add').addEventListener('change', async (ev) => {
+        const files = [...(ev.target.files || [])];
+        ev.target.value = '';
+        importing = true;
+        for (const file of files) {
+            showLoading(file.name.replace(/\.[^.]+$/, ''), '');
+            $('ipad-load-title').textContent = `Wird hinzugefügt: ${file.name.replace(/\.[^.]+$/, '')}`;
+            statusOut.textContent = 'Wird in den Browser-Speicher kopiert (nur einmal) …';
+            bar.hidden = false;
+            const fill = bar.firstElementChild;
+            fill.classList.remove('indeterminate');
+            fill.style.width = '2%';
+            try {
+                await window.IpadLibrary.importFile(file, (f) => {
+                    fill.style.width = `${Math.max(2, Math.round(f * 100))}%`;
+                    statusOut.textContent = `Wird kopiert … ${Math.round(f * 100)} %`;
+                });
+            } catch (e) {
+                statusOut.textContent = `Fehler: ${e.message || e}`;
+                statusOut.classList.add('is-error');
+                await new Promise((r) => setTimeout(r, 4000));
+                statusOut.classList.remove('is-error');
+            }
+        }
+        importing = false;
+        bar.hidden = true;
+        loading.hidden = true;
+        home.hidden = false;
+        renderHome();
+    });
+
+    const pendingPlay = new URLSearchParams(location.search).get('play');
+    if (pendingPlay) {
+        showLoading('Spiel wird geladen', '');
+        window.IpadLibrary?.list().then((games) => {
+            const g = games.find((x) => x.url === pendingPlay);
+            if (g) { showLoading(g.title || g.name, g.icon); $('ipad-title').textContent = g.title || g.name; }
+        }).catch(() => {});
+    } else {
+        renderHome();
+    }
+
     // Picking a file starts the game as soon as the emulator can take it.
     let autoStartTimer = 0;
     romInput.addEventListener('change', () => {
         if (!romInput.files || !romInput.files[0]) return;
         $('ipad-title').textContent = romInput.files[0].name.replace(/\.[^.]+$/, '');
+        showLoading($('ipad-title').textContent, '');
         statusOut.textContent = 'Spiel wird vorbereitet …';
         clearInterval(autoStartTimer);
         const startedAt = Date.now();
@@ -258,7 +397,15 @@
         window.dispatchEvent(new Event('resize'));
     });
     syncSharp();
-    $('ipad-other').addEventListener('click', () => { closeMenu(); romInput.click(); });
+    async function goHome() {
+        $('ipad-note').textContent = 'Spielstand wird gesichert …';
+        try { await window.IpadSaves?.snapshot(); } catch (_) {}
+        const u = new URL(location.href);
+        u.searchParams.delete('play');
+        location.assign(u.toString());
+    }
+    $('ipad-other').addEventListener('click', goHome);
+    $('ipad-cancel').addEventListener('click', goHome);
 
     // ---- Multiplayer over WLAN (wraps the engine's Local Play card) ----
     const mpPanel = $('ipad-mp-panel');

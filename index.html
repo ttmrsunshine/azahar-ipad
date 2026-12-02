@@ -1277,6 +1277,35 @@
   .ipad-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-bottom: 6px; border-radius: 12px; background: rgba(255,255,255,.05); font-size: 15px; }
   .ipad-join { border: 0; border-radius: 10px; padding: 8px 12px; background: #35c46a; color: #04130a; font-weight: 700; }
   .ipad-join:disabled { opacity: .4; }
+  .ipad-start { overflow-y: auto; -webkit-overflow-scrolling: touch; align-items: flex-start; }
+  .ipad-start > .ipad-card { margin-top: 12vh; }
+  .ipad-home { width: min(1100px, 100%); margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 8px 40px; color: #e8eefc; }
+  .ipad-home[hidden], .ipad-card[hidden] { display: none; }
+  .ipad-home-head { display: flex; align-items: flex-end; justify-content: space-between; margin: 0 6px 22px; }
+  .ipad-home-head h1 { margin: 0; font-size: 34px; font-weight: 800; color: #fff; }
+  .ipad-home-head .ipad-sub { margin: 4px 0 0; }
+  .ipad-pill { border: 0; border-radius: 999px; padding: 9px 16px; background: rgba(255,255,255,.1); color: #fff; font-weight: 600; font-size: 15px; }
+  .ipad-pill[hidden] { display: none; }
+  .ipad-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px; }
+  .ipad-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 10px 14px; border: 0; border-radius: 22px;
+    background: rgba(255,255,255,.05); color: #fff; cursor: pointer; text-align: center; -webkit-tap-highlight-color: transparent; font-family: inherit; }
+  .ipad-tile:active { transform: scale(.97); background: rgba(255,255,255,.1); }
+  .ipad-tile-art { width: 96px; height: 96px; border-radius: 22px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(145deg, #2a3a63, #18223d); font-size: 40px; font-weight: 800; color: #cfe0ff; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  .ipad-tile-art img { width: 100%; height: 100%; image-rendering: pixelated; }
+  .ipad-tile-name { font-size: 15px; font-weight: 600; line-height: 1.25; max-height: 2.5em; overflow: hidden; }
+  .ipad-tile-size { font-size: 12px; color: #7d8db0; }
+  .ipad-tile-add .ipad-tile-art { background: rgba(255,255,255,.08); color: #fff; font-weight: 300; font-size: 54px; box-shadow: none; border: 2px dashed rgba(255,255,255,.2); }
+  .ipad-tile-del { display: none; position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 50%; background: #e94560; color: #fff; font-size: 15px; line-height: 30px; font-weight: 700; }
+  .ipad-grid.is-editing .ipad-tile:not(.ipad-tile-add) .ipad-tile-del { display: block; }
+  .ipad-grid.is-editing .ipad-tile:not(.ipad-tile-add) { animation: ipadwiggle .3s ease-in-out infinite alternate; }
+  @keyframes ipadwiggle { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+  .ipad-empty { margin: 26px 6px; padding: 18px; border-radius: 16px; background: rgba(255,255,255,.04); color: #9fb0d0; line-height: 1.5; }
+  .ipad-empty[hidden] { display: none; }
+  .ipad-home-foot { display: flex; gap: 22px; justify-content: center; margin-top: 34px; }
+  .ipad-home-foot .ipad-link { margin: 0; cursor: pointer; }
+  .ipad-logo.has-img { background: none; box-shadow: 0 12px 30px rgba(0,0,0,.4); overflow: hidden; }
+  .ipad-logo img { width: 100%; height: 100%; image-rendering: pixelated; }
   .ipad-back { position: fixed; z-index: 2000; left: 12px; bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 0; background: #e94560; color: #fff; font-weight: 700; }
   .ipad-back[hidden] { display: none; }
   /* Hide the engine's own overlay buttons in the simple fullscreen view. */
@@ -1794,6 +1823,8 @@
             }
         });
     </script>
+    <script src="ipad_saves.js"></script>
+    <script src="ipad_library.js"></script>
     <script src="ipad_shell.js"></script>
 </body>
 </html>
