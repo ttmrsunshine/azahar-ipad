@@ -598,7 +598,7 @@ function stageBytesAtPath(path, bytes) {
 // The whole ROM never has to fit into RAM. Chunks are read synchronously
 // (the core runs on the main thread) via a sync XHR on a Blob slice URL.
 const LAZY_CHUNK_SIZE = 1024 * 1024;
-const LAZY_CACHE_CHUNKS = 48;
+const LAZY_CACHE_CHUNKS = 96;
 
 class LazyRom {
   constructor(file) {
@@ -1370,9 +1370,10 @@ function applyWebPerformanceDefaults() {
     prefersHardwareRenderer && state.experimentalHardwareShaders;
   const defaults = new Map([
     ["citra_use_cpu_jit", "disabled"],
-    ["citra_cpu_clock_percentage", "100%"],
+    ["citra_cpu_clock_percentage", "100"],
     ["citra_is_new_3ds", "Old 3DS"],
     ["citra_audio_emulation", "hle"],
+    ["citra_input_type", "none"],
     ["citra_graphics_api", prefersHardwareRenderer ? "OpenGL" : "Software"],
     ["citra_use_hw_shader", prefersHardwareShaders ? "enabled" : "disabled"],
     ["citra_use_shader_jit", "disabled"],
@@ -2323,27 +2324,37 @@ async function persistGameDirectories(force = false) {
   }
 }
 
+const GRAPHICS_PROFILE_KEY = "azahar-graphics-profile-v2";
 function getSavedGraphicsProfile() {
-  try { return localStorage.getItem("azahar-graphics-profile") || "balanced"; }
-  catch (_) { return "balanced"; }
+  try { return localStorage.getItem(GRAPHICS_PROFILE_KEY) || "turbo"; }
+  catch (_) { return "turbo"; }
 }
 
 function applyGraphicsProfile(profile, announce = true) {
   if (!state.module) return false;
+  // Values must match the core's option keys exactly ("1", "enabled", "50"),
+  // otherwise the core silently ignores them.
+  const hw = state.experimentalHardwareRenderer ? "enabled" : "disabled";
   const profiles = {
-    performance: { resolution: "1x (Native 400x240)", hardwareShaders: "Enabled" },
-    balanced: { resolution: "1x (Native 400x240)", hardwareShaders: "Disabled" },
-    quality: { resolution: "2x (800x480)", hardwareShaders: "Enabled" },
+    turbo: { resolution: "1", hardwareShaders: hw, cpuClock: "50" },
+    performance: { resolution: "1", hardwareShaders: hw, cpuClock: "100" },
+    balanced: { resolution: "1", hardwareShaders: "disabled", cpuClock: "100" },
+    quality: { resolution: "2", hardwareShaders: hw, cpuClock: "100" },
   };
-  const selected = profiles[profile] || profiles.balanced;
+  if (!profiles[profile]) profile = "turbo";
+  const selected = profiles[profile];
   setVariable("citra_resolution_factor", selected.resolution);
   setVariable("citra_use_hw_shader", selected.hardwareShaders);
-  setVariable("citra_use_shader_jit", "Disabled");
+  setVariable("citra_use_shader_jit", "disabled");
+  setVariable("citra_shaders_accurate_mul", "disabled");
+  setVariable("citra_cpu_clock_percentage", selected.cpuClock);
   state.variableUpdated = true;
-  try { localStorage.setItem("azahar-graphics-profile", profile); } catch (_) {}
+  try { localStorage.setItem(GRAPHICS_PROFILE_KEY, profile); } catch (_) {}
   if (elements.graphicsProfile) elements.graphicsProfile.value = profile;
   if (elements.graphicsNotice) {
-    elements.graphicsNotice.textContent = profile === "quality"
+    elements.graphicsNotice.textContent = profile === "turbo"
+      ? "Schnellste Einstellung: Hardware-Shader und CPU-Takt 50 %. Manche Spiele laufen dadurch intern langsamer oder ruckeln an CPU-lastigen Stellen. Am besten das Spiel neu starten."
+      : profile === "quality"
       ? "2x ist schärfer, braucht aber deutlich mehr GPU und Speicher. Auf dem iPad 9 nur testen, wenn 1x stabil läuft."
       : profile === "performance"
         ? "1x-Auflösung plus Hardware-Shader. Kann schneller sein, kann aber einzelne Grafikfehler verursachen."
@@ -2865,6 +2876,7 @@ window.addEventListener("unhandledrejection", (event) => {
 function releaseTouchInputs() {
   state.touchButtons.clear();
   state.touchPointers.clear();
+  if (state.releaseTouchPointerButtons) state.releaseTouchPointerButtons();
   state.stickPointerId = null;
   state.analogLeftX = 0;
   state.analogLeftY = 0;
@@ -2875,38 +2887,81 @@ function releaseTouchInputs() {
 function setupTouchControls() {
   if (!elements.touchControls) return;
 
-  const buttons = elements.touchControls.querySelectorAll("[data-button]");
-  buttons.forEach((button) => {
-    const buttonId = Number(button.dataset.button);
-    const releasePointer = (event) => {
-      if (!state.touchPointers.has(event.pointerId)) return;
-      state.touchPointers.delete(event.pointerId);
-      const stillHeld = Array.from(state.touchPointers.values()).includes(buttonId);
-      if (!stillHeld) state.touchButtons.delete(buttonId);
-      if (!stillHeld) button.classList.remove("pressed");
-    };
+  // Container-level multi-touch: fingers can slide between buttons (e.g. B -> A)
+  // and the D-pad supports diagonals.
+  const root = elements.touchControls;
+  const pointerButtons = new Map();
+  const allButtons = root.querySelectorAll("[data-button]");
+  const dirEls = root.querySelectorAll("[data-dir]");
 
-    button.addEventListener("pointerdown", (event) => {
-      if (!state.gameLoaded) return;
-      event.preventDefault();
-      wakeAudioContext().catch(() => {});
-      try { button.setPointerCapture(event.pointerId); } catch (_) {}
-      state.touchPointers.set(event.pointerId, buttonId);
-      state.touchButtons.add(buttonId);
-      button.classList.add("pressed");
-    });
-    button.addEventListener("pointerup", releasePointer);
-    button.addEventListener("pointercancel", releasePointer);
-    button.addEventListener("lostpointercapture", releasePointer);
-    button.addEventListener("contextmenu", (event) => event.preventDefault());
+  const refresh = () => {
+    const held = new Set();
+    for (const set of pointerButtons.values()) for (const id of set) held.add(id);
+    state.touchButtons.clear();
+    for (const id of held) state.touchButtons.add(id);
+    allButtons.forEach((b) => b.classList.toggle("pressed", held.has(Number(b.dataset.button))));
+    dirEls.forEach((b) => b.classList.toggle("pressed", held.has(Number(b.dataset.dir))));
+  };
+
+  const hitTest = (x, y) => {
+    const ids = new Set();
+    const el = document.elementFromPoint(x, y);
+    if (!el || !root.contains(el)) return ids;
+    const btn = el.closest("[data-button]");
+    if (btn) { ids.add(Number(btn.dataset.button)); return ids; }
+    const pad = el.closest(".touch-dpad");
+    if (pad) {
+      const r = pad.getBoundingClientRect();
+      const dx = (x - (r.left + r.width / 2)) / (r.width / 2);
+      const dy = (y - (r.top + r.height / 2)) / (r.height / 2);
+      if (Math.hypot(dx, dy) < 0.2) return ids;
+      const m = Math.max(Math.abs(dx), Math.abs(dy));
+      if (dy / m < -0.45) ids.add(4);
+      if (dy / m > 0.45) ids.add(5);
+      if (dx / m < -0.45) ids.add(6);
+      if (dx / m > 0.45) ids.add(7);
+    }
+    return ids;
+  };
+
+  const onDown = (event) => {
+    if (event.target.closest && event.target.closest("#circle-pad")) return;
+    if (!state.gameLoaded) return;
+    event.preventDefault();
+    wakeAudioContext().catch(() => {});
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch (_) {}
+    pointerButtons.set(event.pointerId, hitTest(event.clientX, event.clientY));
+    refresh();
+  };
+  const onMove = (event) => {
+    if (!pointerButtons.has(event.pointerId)) return;
+    event.preventDefault();
+    const next = hitTest(event.clientX, event.clientY);
+    const prev = pointerButtons.get(event.pointerId);
+    if (next.size === prev.size && [...next].every((id) => prev.has(id))) return;
+    pointerButtons.set(event.pointerId, next);
+    refresh();
+  };
+  const onUp = (event) => {
+    if (!pointerButtons.delete(event.pointerId)) return;
+    refresh();
+  };
+  root.querySelectorAll(".tc-cluster, .tc-center").forEach((zone) => {
+    zone.addEventListener("pointerdown", onDown);
+    zone.addEventListener("pointermove", onMove);
+    zone.addEventListener("pointerup", onUp);
+    zone.addEventListener("pointercancel", onUp);
+    zone.addEventListener("lostpointercapture", onUp);
+    zone.addEventListener("contextmenu", (event) => event.preventDefault());
   });
+  state.releaseTouchPointerButtons = () => { pointerButtons.clear(); refresh(); };
 
   const stick = elements.circlePad;
   if (stick) {
     const updateStick = (event) => {
       const rect = stick.getBoundingClientRect();
-      const radiusX = Math.max(1, (rect.width - 46) / 2);
-      const radiusY = Math.max(1, (rect.height - 46) / 2);
+      const radiusX = Math.max(1, rect.width * 0.4);
+      const radiusY = Math.max(1, rect.height * 0.4);
       let x = (event.clientX - (rect.left + rect.width / 2)) / radiusX;
       let y = (event.clientY - (rect.top + rect.height / 2)) / radiusY;
       const magnitude = Math.hypot(x, y);

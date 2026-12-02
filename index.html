@@ -695,156 +695,135 @@
           letter-spacing: 0;
         }
 
+        /* ---- DS-Player-style overlay controls ---- */
         #touch-controls {
+          display: block;
           position: fixed;
           z-index: 20;
-          left: 0;
-          right: 0;
-          bottom: env(safe-area-inset-bottom);
-          min-height: 164px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 8px;
-          padding: 8px 14px 10px;
-          background: linear-gradient(180deg, rgba(8,10,16,0.72), rgba(8,10,16,0.98));
-          border-top: 1px solid rgba(255,255,255,0.08);
+          left: 0; right: 0;
+          top: calc(58px + env(safe-area-inset-top));
+          bottom: 0;
+          pointer-events: none;
           touch-action: none;
+          -webkit-user-select: none;
+          user-select: none;
         }
-
         #touch-controls[hidden] { display: none !important; }
-
-        .touch-side {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          flex: 1 1 0;
-          min-width: 0;
-        }
-
-        .touch-middle {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          flex: 0 0 auto;
-        }
+        #touch-controls .tc-cluster,
+        #touch-controls .tc-center { position: absolute; pointer-events: auto; touch-action: none; }
 
         .touch-btn {
           appearance: none;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          border: 1px solid rgba(255,255,255,0.3);
-          background: rgba(255,255,255,0.12);
-          color: #fff;
-          font: 700 16px/1 "Sora", sans-serif;
-          text-shadow: 0 1px 2px rgba(0,0,0,0.7);
-          box-shadow: 0 4px 14px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.12);
+          display: inline-flex; align-items: center; justify-content: center;
+          border: 0;
+          background: rgba(185, 205, 230, 0.78);
+          color: #1e2633;
+          font: 500 30px/1 -apple-system, "Helvetica Neue", Arial, sans-serif;
           border-radius: 50%;
-          width: 48px;
-          height: 48px;
+          width: 76px; height: 76px;
           padding: 0;
           touch-action: none;
-          -webkit-user-select: none;
-          user-select: none;
+          -webkit-user-select: none; user-select: none;
           -webkit-tap-highlight-color: transparent;
         }
+        .touch-btn.pressed { background: rgba(120, 165, 225, 0.95); transform: scale(0.95); }
 
-        .touch-btn.pressed {
-          background: rgba(95, 160, 255, 0.78);
-          border-color: rgba(210,230,255,0.95);
-          transform: scale(0.94);
-        }
+        .tc-shoulders { display: flex; gap: 8px; }
+        .tc-right .tc-shoulders { justify-content: flex-end; }
+        .tc-shoulder { width: 120px; height: 48px; border-radius: 4px; font-size: 30px; }
+        .tc-shoulder.tc-z { width: 64px; font-size: 18px; }
 
-        .touch-small {
-          width: 54px;
-          height: 36px;
-          border-radius: 12px;
-          font-size: 12px;
-        }
-
-        .touch-dpad {
-          display: grid;
-          grid-template-columns: repeat(3, 34px);
-          grid-template-rows: repeat(3, 34px);
-          gap: 3px;
-          flex: 0 0 auto;
-        }
-        .touch-dpad .touch-btn {
-          width: 34px;
-          height: 34px;
-          border-radius: 9px;
-          font-size: 15px;
-        }
-        .touch-dpad [data-button="4"] { grid-column: 2; grid-row: 1; }
-        .touch-dpad [data-button="6"] { grid-column: 1; grid-row: 2; }
-        .touch-dpad [data-button="7"] { grid-column: 3; grid-row: 2; }
-        .touch-dpad [data-button="5"] { grid-column: 2; grid-row: 3; }
-
-        .touch-face {
-          position: relative;
-          width: 132px;
-          height: 118px;
-          flex: 0 0 132px;
-        }
-        .touch-face .touch-btn { position: absolute; }
-        .touch-face [data-button="8"] { right: 0; top: 35px; }
-        .touch-face [data-button="0"] { left: 42px; bottom: 0; }
-        .touch-face [data-button="9"] { left: 42px; top: 0; }
-        .touch-face [data-button="1"] { left: 0; top: 35px; }
+        .tc-main { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 
         #circle-pad {
           position: relative;
-          width: 112px;
-          height: 112px;
-          flex: 0 0 112px;
+          width: 150px; height: 150px; flex: 0 0 150px;
           border-radius: 50%;
-          border: 2px solid rgba(255,255,255,0.18);
-          background: radial-gradient(circle, rgba(255,255,255,0.12), rgba(255,255,255,0.035));
+          background: rgba(185, 205, 230, 0.18);
+          border: 2px solid rgba(185, 205, 230, 0.35);
           touch-action: none;
-          -webkit-user-select: none;
-          user-select: none;
-        }
-        #circle-pad::before {
-          content: "";
-          position: absolute;
-          inset: 25%;
-          border: 1px solid rgba(255,255,255,0.1);
-          border-radius: 50%;
         }
         #circle-knob {
-          position: absolute;
-          width: 42px;
-          height: 42px;
-          left: 50%;
-          top: 50%;
+          position: absolute; left: 50%; top: 50%;
+          width: 76px; height: 76px;
           transform: translate(-50%, -50%);
           border-radius: 50%;
-          background: rgba(220,230,245,0.45);
-          border: 1px solid rgba(255,255,255,0.65);
-          box-shadow: 0 3px 10px rgba(0,0,0,0.28);
+          background: rgba(185, 205, 230, 0.85);
           pointer-events: none;
         }
 
+        .touch-dpad {
+          position: relative;
+          display: grid;
+          grid-template-columns: repeat(3, 46px);
+          grid-template-rows: repeat(3, 46px);
+          touch-action: none;
+        }
+        .touch-dpad .touch-btn {
+          width: 46px; height: 46px; border-radius: 6px; font-size: 18px; pointer-events: none;
+        }
+        .touch-dpad [data-dir="4"] { grid-column: 2; grid-row: 1; }
+        .touch-dpad [data-dir="6"] { grid-column: 1; grid-row: 2; }
+        .touch-dpad [data-dir="7"] { grid-column: 3; grid-row: 2; }
+        .touch-dpad [data-dir="5"] { grid-column: 2; grid-row: 3; }
+
+        .touch-face { position: relative; width: 220px; height: 210px; }
+        .touch-face .touch-btn { position: absolute; font-size: 42px; width: 84px; height: 84px; }
+        .touch-face [data-button="9"] { left: 68px; top: 0; }
+        .touch-face [data-button="1"] { left: 0; top: 63px; }
+        .touch-face [data-button="8"] { right: 0; top: 63px; }
+        .touch-face [data-button="0"] { left: 68px; bottom: 0; }
+
+        .tc-center { display: flex; gap: 22px; left: 50%; transform: translateX(-50%); }
+        .touch-small { width: 56px; height: 34px; border-radius: 4px; font-size: 18px; }
+
+        /* Landscape: screen centered, controls on both sides (like DS Player) */
         @media (orientation: landscape) {
           #app {
-            padding-bottom: calc(132px + env(safe-area-inset-bottom));
+            padding-top: calc(58px + env(safe-area-inset-top));
+            padding-bottom: env(safe-area-inset-bottom);
           }
-          #app canvas, #screen-software {
-            max-height: calc(100dvh - 220px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+          #app canvas, #app #screen-software {
+            max-height: calc(100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            max-width: calc(100vw - 470px);
           }
-          #touch-controls {
-            min-height: 124px;
-            padding-top: 4px;
-            padding-bottom: 4px;
+          .tc-cluster { top: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: 225px;
+            display: flex; flex-direction: column; justify-content: space-between; }
+          .tc-left { left: calc(8px + env(safe-area-inset-left)); }
+          .tc-right { right: calc(8px + env(safe-area-inset-right)); }
+          .tc-main { flex: 1; justify-content: center; }
+          .tc-center { bottom: calc(10px + env(safe-area-inset-bottom)); }
+        }
+
+        /* Portrait: screen on top, big controls below */
+        @media (orientation: portrait) {
+          #app {
+            padding-top: calc(58px + env(safe-area-inset-top));
+            padding-bottom: calc(330px + env(safe-area-inset-bottom));
+            justify-content: flex-start;
           }
-          #circle-pad { width: 92px; height: 92px; flex-basis: 92px; }
-          #circle-knob { width: 36px; height: 36px; }
-          .touch-btn { width: 42px; height: 42px; }
-          .touch-face { transform: scale(0.9); transform-origin: center; }
+          #app canvas, #app #screen-software {
+            max-height: calc(100dvh - 396px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            max-width: calc(100vw - 12px);
+          }
+          .tc-cluster { bottom: calc(14px + env(safe-area-inset-bottom)); height: 310px;
+            display: flex; flex-direction: column; justify-content: space-between; }
+          .tc-left { left: 10px; }
+          .tc-right { right: 10px; }
+          .tc-left .tc-main { flex-direction: row; align-items: flex-end; gap: 16px; }
+          .tc-center { bottom: calc(24px + env(safe-area-inset-bottom)); }
+        }
+        @media (orientation: portrait) and (max-width: 700px) {
+          .touch-btn { width: 60px; height: 60px; }
+          .touch-face { width: 180px; height: 172px; }
+          .touch-face .touch-btn { width: 66px; height: 66px; font-size: 32px; }
+          .touch-face [data-button="9"], .touch-face [data-button="0"] { left: 57px; }
+          .touch-face [data-button="1"], .touch-face [data-button="8"] { top: 53px; }
+          .tc-left .tc-main { flex-direction: column; align-items: center; gap: 8px; }
+          #circle-pad { width: 120px; height: 120px; flex-basis: 120px; }
+          .touch-dpad { grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 36px); }
+          .touch-dpad .touch-btn { width: 36px; height: 36px; }
+          .tc-shoulder { width: 80px; } .tc-shoulder.tc-z { width: 50px; }
         }
       }
 
@@ -1015,8 +994,9 @@
         </header>
         <label class="panel-label" for="graphics-profile">Grafikprofil</label>
         <select id="graphics-profile" class="panel-select">
-          <option value="performance">Leistung – 1x + Hardware-Shader</option>
-          <option value="balanced">Ausgewogen – 1x + kompatible Shader</option>
+          <option value="turbo">Turbo – 1x + Hardware-Shader + CPU 50 % (empfohlen)</option>
+          <option value="performance">Leistung – 1x + Hardware-Shader + CPU 100 %</option>
+          <option value="balanced">Kompatibel – 1x, Shader auf der CPU (langsam)</option>
           <option value="quality">Bildqualität – 2x + Hardware-Shader</option>
         </select>
         <p id="graphics-notice" class="panel-footnote">1x ist die native 3DS-Auflösung. 2x ist schärfer, kann aber auf dem iPad 9 ruckeln.</p>
@@ -1025,32 +1005,40 @@
     </div>
 
     <div id="touch-controls" hidden aria-label="3DS-Touch-Steuerung">
-      <div class="touch-side">
-        <div id="circle-pad" aria-label="Circle Pad">
-          <div id="circle-knob"></div>
+      <div class="tc-cluster tc-left">
+        <div class="tc-shoulders">
+          <button class="touch-btn tc-shoulder" type="button" data-button="10" aria-label="L">L</button>
+          <button class="touch-btn tc-shoulder tc-z" type="button" data-button="12" aria-label="ZL">ZL</button>
         </div>
-        <div class="touch-dpad" aria-label="Steuerkreuz">
-          <button class="touch-btn" type="button" data-button="4" aria-label="Oben">▲</button>
-          <button class="touch-btn" type="button" data-button="6" aria-label="Links">◀</button>
-          <button class="touch-btn" type="button" data-button="7" aria-label="Rechts">▶</button>
-          <button class="touch-btn" type="button" data-button="5" aria-label="Unten">▼</button>
+        <div class="tc-main">
+          <div id="circle-pad" aria-label="Circle Pad">
+            <div id="circle-knob"></div>
+          </div>
+          <div class="touch-dpad" aria-label="Steuerkreuz">
+            <span class="touch-btn" data-dir="4">▲</span>
+            <span class="touch-btn" data-dir="6">◀</span>
+            <span class="touch-btn" data-dir="7">▶</span>
+            <span class="touch-btn" data-dir="5">▼</span>
+          </div>
         </div>
       </div>
-      <div class="touch-middle">
-        <button class="touch-btn touch-small" type="button" data-button="2" aria-label="Select">SELECT</button>
-        <button class="touch-btn touch-small" type="button" data-button="3" aria-label="Start">START</button>
-      </div>
-      <div class="touch-side">
-        <button class="touch-btn touch-small" type="button" data-button="10" aria-label="L">L</button>
-        <button class="touch-btn touch-small" type="button" data-button="12" aria-label="ZL">ZL</button>
-        <div class="touch-face" aria-label="ABXY-Tasten">
-          <button class="touch-btn" type="button" data-button="9" aria-label="X">X</button>
-          <button class="touch-btn" type="button" data-button="1" aria-label="Y">Y</button>
-          <button class="touch-btn" type="button" data-button="8" aria-label="A">A</button>
-          <button class="touch-btn" type="button" data-button="0" aria-label="B">B</button>
+      <div class="tc-cluster tc-right">
+        <div class="tc-shoulders">
+          <button class="touch-btn tc-shoulder tc-z" type="button" data-button="13" aria-label="ZR">ZR</button>
+          <button class="touch-btn tc-shoulder" type="button" data-button="11" aria-label="R">R</button>
         </div>
-        <button class="touch-btn touch-small" type="button" data-button="13" aria-label="ZR">ZR</button>
-        <button class="touch-btn touch-small" type="button" data-button="11" aria-label="R">R</button>
+        <div class="tc-main">
+          <div class="touch-face" aria-label="ABXY-Tasten">
+            <button class="touch-btn" type="button" data-button="9" aria-label="X">X</button>
+            <button class="touch-btn" type="button" data-button="1" aria-label="Y">Y</button>
+            <button class="touch-btn" type="button" data-button="8" aria-label="A">A</button>
+            <button class="touch-btn" type="button" data-button="0" aria-label="B">B</button>
+          </div>
+        </div>
+      </div>
+      <div class="tc-center">
+        <button class="touch-btn touch-small" type="button" data-button="2" aria-label="Select">SE</button>
+        <button class="touch-btn touch-small" type="button" data-button="3" aria-label="Start">ST</button>
       </div>
     </div>
 
@@ -1444,6 +1432,6 @@
       });
     </script>
 
-    <script src="./app.js?v=lazyrom1"></script>
+    <script src="./app.js?v=perf2"></script>
   </body>
 </html>
