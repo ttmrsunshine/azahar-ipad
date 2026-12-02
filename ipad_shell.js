@@ -206,7 +206,8 @@
         const lib = window.IpadLibrary;
         if (!lib) return;
         let games = [];
-        try { games = await lib.list(); } catch (e) { console.warn(e); }
+        let listError = '';
+        try { games = await lib.list(); } catch (e) { console.warn(e); listError = e.message || String(e); }
         const tiles = games.map((g) => {
             const t = document.createElement('button');
             t.type = 'button';
@@ -251,6 +252,7 @@
         $('ipad-usage').textContent = u && u.quota
             ? `${games.length} ${games.length === 1 ? 'Spiel' : 'Spiele'} · ${fmtGB(u.usage)} von ${fmtGB(u.quota)} belegt`
             : `${games.length} ${games.length === 1 ? 'Spiel' : 'Spiele'}`;
+        if (listError) $('ipad-usage').textContent = `Spieleliste konnte nicht gelesen werden: ${listError}`;
     }
 
     $('ipad-edit').addEventListener('click', () => {

@@ -174,13 +174,23 @@
         return meta;
     }
 
+    // Names in the folder. Safari versions differ in which directory
+    // iterators they offer, so try each.
+    async function names(d) {
+        const out = [];
+        if (d.keys) { try { for await (const n of d.keys()) out.push(n); return out; } catch (_) { out.length = 0; } }
+        if (d.entries) { try { for await (const [n] of d.entries()) out.push(n); return out; } catch (_) { out.length = 0; } }
+        if (d.values) { for await (const h of d.values()) out.push(h.name); }
+        return out;
+    }
+
     async function list() {
         const d = await dir();
         const out = [];
-        for await (const [name, handle] of d.entries()) {
+        for (const name of await names(d)) {
             if (!name.endsWith('.json')) continue;
             try {
-                const meta = JSON.parse(await (await handle.getFile()).text());
+                const meta = JSON.parse(await (await (await d.getFileHandle(name)).getFile()).text());
                 const rom = await (await d.getFileHandle(name.slice(0, -5) + '.rom')).getFile();
                 out.push({...meta, size: rom.size, key: name.slice(0, -5)});
             } catch (_) { /* incomplete entry */ }
