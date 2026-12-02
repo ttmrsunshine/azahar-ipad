@@ -594,14 +594,105 @@ function stageBytesAtPath(path, bytes) {
 // Stage the ROM in MEMFS without copying it: the MEMFS node references the
 // same Uint8Array that state.romBytes holds. FS.writeFile would duplicate the
 // whole game (hundreds of MB to GBs), which crashes Safari on iPad.
+// --- Lazy ROM: read the game from the picked file in chunks on demand ---
+// The whole ROM never has to fit into RAM. Chunks are read synchronously
+// (the core runs on the main thread) via a sync XHR on a Blob slice URL.
+const LAZY_CHUNK_SIZE = 1024 * 1024;
+const LAZY_CACHE_CHUNKS = 48;
+
+class LazyRom {
+  constructor(file) {
+    this.file = file;
+    this.length = file.size;
+    this.isLazy = true;
+    this.cache = new Map();
+  }
+  readChunk(index) {
+    let chunk = this.cache.get(index);
+    if (chunk) {
+      this.cache.delete(index);
+      this.cache.set(index, chunk);
+      return chunk;
+    }
+    const start = index * LAZY_CHUNK_SIZE;
+    const end = Math.min(start + LAZY_CHUNK_SIZE, this.length);
+    const url = URL.createObjectURL(this.file.slice(start, end));
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", url, false);
+      xhr.overrideMimeType("text/plain; charset=x-user-defined");
+      xhr.send(null);
+      const text = xhr.responseText || "";
+      if (text.length !== end - start) {
+        throw new Error(`ROM-Chunk ${index}: ${text.length} statt ${end - start} Bytes gelesen`);
+      }
+      chunk = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) chunk[i] = text.charCodeAt(i) & 0xff;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    this.cache.set(index, chunk);
+    if (this.cache.size > LAZY_CACHE_CHUNKS) {
+      this.cache.delete(this.cache.keys().next().value);
+    }
+    return chunk;
+  }
+  readInto(target, offset, length, position) {
+    if (position >= this.length) return 0;
+    const size = Math.min(length, this.length - position);
+    let done = 0;
+    while (done < size) {
+      const pos = position + done;
+      const index = Math.floor(pos / LAZY_CHUNK_SIZE);
+      const within = pos - index * LAZY_CHUNK_SIZE;
+      const chunk = this.readChunk(index);
+      const take = Math.min(size - done, chunk.length - within);
+      target.set(chunk.subarray(within, within + take), offset + done);
+      done += take;
+    }
+    return size;
+  }
+  async readRange(start, end) {
+    return new Uint8Array(await this.file.slice(start, end).arrayBuffer());
+  }
+}
+
+function stageLazyRom(path, rom) {
+  const FS = state.module.FS;
+  FS.writeFile(path, new Uint8Array(0));
+  const node = FS.lookupPath(path).node;
+  node.lazyRom = rom;
+  Object.defineProperty(node, "usedBytes", {
+    configurable: true,
+    get() { return rom.length; },
+    set(_) {},
+  });
+  const ops = { ...node.stream_ops };
+  ops.read = (stream, buffer, offset, length, position) => {
+    try {
+      return rom.readInto(buffer, offset, length, position);
+    } catch (error) {
+      logLine(`ROM-Lesefehler: ${formatError(error)}`);
+      throw new FS.ErrnoError(29);
+    }
+  };
+  ops.write = () => { throw new FS.ErrnoError(63); };
+  ops.mmap = () => { throw new FS.ErrnoError(43); };
+  node.stream_ops = ops;
+}
+
 function stageRomWithoutCopy(path, bytes) {
   const FS = state.module.FS;
   ensureFsParentDirectory(path);
   try {
     const existing = FS.lookupPath(path).node;
-    if (existing && existing.contents === bytes) return;
+    if (existing && (existing.contents === bytes || existing.lazyRom === bytes)) return;
     FS.unlink(path);
   } catch (_) {}
+  if (bytes && bytes.isLazy) {
+    stageLazyRom(path, bytes);
+    return;
+  }
   try {
     FS.writeFile(path, new Uint8Array(0));
     const node = FS.lookupPath(path).node;
@@ -2050,13 +2141,16 @@ function autoLoadCore() {
 // Use size + name + samples from start, middle and end instead (stable per game).
 async function hashRomBytes(name, bytes) {
   const SAMPLE = 1024 * 1024;
-  if (bytes.length <= SAMPLE * 4) return hashBytes(bytes);
+  if (!bytes.isLazy && bytes.length <= SAMPLE * 4) return hashBytes(bytes);
+  if (bytes.isLazy && bytes.length <= SAMPLE * 4) {
+    return hashBytes(await bytes.readRange(0, bytes.length));
+  }
   const mid = Math.floor(bytes.length / 2);
-  const parts = [
-    bytes.subarray(0, SAMPLE),
-    bytes.subarray(mid, mid + SAMPLE),
-    bytes.subarray(bytes.length - SAMPLE),
-  ];
+  const ranges = [[0, SAMPLE], [mid, mid + SAMPLE], [bytes.length - SAMPLE, bytes.length]];
+  const parts = [];
+  for (const [a, b] of ranges) {
+    parts.push(bytes.isLazy ? await bytes.readRange(a, b) : bytes.subarray(a, b));
+  }
   const header = new TextEncoder().encode(`${bytes.length}:`);
   const buf = new Uint8Array(header.length + SAMPLE * 3);
   buf.set(header, 0);
@@ -2407,6 +2501,9 @@ function buildGameInfo(bytes, path) {
   // Azahar loads games from the path (need_fullpath). Copying the ROM into the
   // WASM heap as well would permanently grow memory by the ROM size.
   let dataPtr = 0;
+  if (!state.needFullpath && bytes.isLazy) {
+    throw new Error("Dieser Core braucht die ROM im Speicher (need_fullpath=false)");
+  }
   if (!state.needFullpath) {
     dataPtr = state.module._malloc(bytes.length);
     if (!dataPtr) throw new Error("Nicht genug Speicher für die ROM");
@@ -2682,16 +2779,14 @@ elements.romInput.addEventListener("change", async (event) => {
     return;
   }
   try {
-    if (file.size > 1.5 * 1024 * 1024 * 1024) {
-      logLine(`Warnung: ${file.name} ist ${(file.size / 1073741824).toFixed(2)} GB groß – auf iPads mit 3 GB RAM kann Safari dabei abstürzen.`);
-    }
     if (state.romBytes && !state.gameLoaded) {
       unstageRom(state.romVirtualPath);
       state.romBytes = null;
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const useLazy = !isHomebrewFileName(file.name) && file.size > 32 * 1024 * 1024;
+    const bytes = useLazy ? new LazyRom(file) : new Uint8Array(await file.arrayBuffer());
     await selectRomBytes(file, bytes);
-    logLine(`Selected ROM ${file.name}`);
+    logLine(`Selected ROM ${file.name} (${(file.size / 1048576).toFixed(0)} MB${useLazy ? ", wird stückweise gelesen" : ""})`);
     if (isHomebrewFileName(file.name)) {
       logLine(`Homebrew will boot from ${state.romVirtualPath}`);
     }
