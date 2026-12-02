@@ -27,6 +27,13 @@
         if (!localStorage.getItem('azahar-cpu-mode')) localStorage.setItem('azahar-cpu-mode', 'auto');
     } catch (_) {}
 
+    // Sharpness vs. battery: "sparsam" draws 1 pixel per CSS pixel instead of
+    // the iPad's 2x Retina resolution (4x fewer pixels per frame for the GPU).
+    const SHARP_KEY = 'ipad-sharp';
+    let sharp = false;
+    try { sharp = localStorage.getItem(SHARP_KEY) === '1'; } catch (_) {}
+    window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 1;
+
     const shell = document.createElement('div');
     shell.id = 'ipad-shell';
     shell.innerHTML = `
@@ -54,6 +61,7 @@
           <button type="button" class="ipad-item" id="ipad-resume">▶ Weiterspielen</button>
           <button type="button" class="ipad-item" id="ipad-save">💾 Spielstand speichern</button>
           <button type="button" class="ipad-item" id="ipad-sound">🔊 Ton: an</button>
+          <button type="button" class="ipad-item" id="ipad-sharp">🔋 Bild: Akku sparen</button>
           <button type="button" class="ipad-item" id="ipad-other">📂 Anderes Spiel</button>
           <button type="button" class="ipad-item ipad-muted" id="ipad-adv2">⚙ Erweiterte Einstellungen</button>
           <p class="ipad-note" id="ipad-note">Das Spiel ist pausiert, solange dieses Menü offen ist.</p>
@@ -187,6 +195,17 @@
         $('ipad-sound').textContent = on ? '🔊 Ton: an' : '🔇 Ton: aus';
     }
     $('ipad-sound').addEventListener('click', () => { $('btn-sound')?.click(); setTimeout(syncSound, 50); });
+    function syncSharp() {
+        $('ipad-sharp').textContent = sharp ? '✨ Bild: Scharf (mehr Akku)' : '🔋 Bild: Akku sparen';
+    }
+    $('ipad-sharp').addEventListener('click', () => {
+        sharp = !sharp;
+        try { localStorage.setItem(SHARP_KEY, sharp ? '1' : '0'); } catch (_) {}
+        window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 1;
+        syncSharp();
+        window.dispatchEvent(new Event('resize'));
+    });
+    syncSharp();
     $('ipad-other').addEventListener('click', () => { closeMenu(); romInput.click(); });
 
     // Battery: stop emulating while the tab is in the background.

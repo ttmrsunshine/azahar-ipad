@@ -168,6 +168,11 @@
     // The drawable's pixels per CSS pixel: the display's resolution.
     function displayScale(layout, width, height) {
         let scale = window.devicePixelRatio || 1;
+        // iPad edition: drawing at the full Retina resolution quadruples the
+        // GPU's per-frame work for little visible gain (the 3DS renders at
+        // 400x240). The shell sets a cap; 1 = one drawable pixel per CSS pixel.
+        const cap = Number(window.AZ_IPAD_PIXEL_CAP);
+        if (cap > 0) scale = Math.min(scale, cap);
         if (!isWebGL2) scale = Math.min(scale, SOFTWARE_MAX_TOP_WIDTH / layout.top.w);
         // The engine's drawable is never smaller than the native 400x480 frame.
         return Math.max(scale, TOP_W / width, (TOP_H + BOTTOM_H) / height);
