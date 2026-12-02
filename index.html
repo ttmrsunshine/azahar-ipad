@@ -1202,6 +1202,75 @@
   }
   .touch-stick-knob { background: rgba(185, 205, 230, .92) !important; border: 0 !important; box-shadow: none !important; }
   .touch-stick.is-active .touch-stick-knob { background: rgba(120, 165, 225, .97) !important; }
+  /* ===== iPad simple shell ===== */
+  html.ipad-simple body > header,
+  html.ipad-simple .main-layout > :not(.canvas-panel),
+  html.ipad-simple .layout-menu { display: none !important; }
+  #ipad-shell { font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif; }
+  .ipad-start {
+    position: fixed; inset: 0; z-index: 3000;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(1200px 700px at 50% 0%, #1d2b4a 0%, #0b1020 55%, #05070d 100%);
+    padding: 24px;
+  }
+  .ipad-start[hidden] { display: none; }
+  .ipad-card {
+    width: min(460px, 100%); text-align: center; color: #e8eefc;
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+    border-radius: 28px; padding: 40px 32px 28px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.45);
+  }
+  .ipad-logo {
+    width: 92px; height: 92px; margin: 0 auto 18px; border-radius: 24px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(145deg, #e94560, #b8325f);
+    box-shadow: 0 12px 30px rgba(233,69,96,.35);
+  }
+  .ipad-logo span { font-weight: 800; font-size: 30px; letter-spacing: .02em; color: #fff; }
+  .ipad-card h1 { margin: 0 0 8px; font-size: 30px; font-weight: 700; color: #fff; }
+  .ipad-sub { margin: 0 0 26px; color: #9fb0d0; font-size: 15px; line-height: 1.45; }
+  .ipad-primary {
+    display: block; width: 100%; padding: 18px 0; border-radius: 16px; cursor: pointer;
+    background: #fff; color: #0b1020; font-size: 19px; font-weight: 700;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  .ipad-primary:active { transform: scale(.98); background: #dfe6f5; }
+  .ipad-status { margin-top: 16px; min-height: 20px; font-size: 14px; color: #9fb0d0; }
+  .ipad-status.is-error { color: #ff8a9a; }
+  .ipad-bar { margin: 12px auto 0; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .ipad-bar[hidden] { display: none; }
+  .ipad-bar > div { height: 100%; width: 0; background: #e94560; border-radius: 3px; transition: width .3s; }
+  .ipad-bar > div.indeterminate { animation: ipadbar 1.2s ease-in-out infinite; }
+  @keyframes ipadbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+  .ipad-link { margin-top: 22px; background: none; border: 0; color: #6f81a6; font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .ipad-menu-btn {
+    position: fixed; z-index: 2000; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right));
+    width: 44px; height: 44px; border-radius: 12px; border: 0;
+    background: rgba(185,205,230,.82); display: flex; flex-direction: column; gap: 4px;
+    align-items: center; justify-content: center; cursor: pointer;
+  }
+  .ipad-menu-btn[hidden] { display: none; }
+  .ipad-menu-btn span { display: block; width: 18px; height: 2px; border-radius: 1px; background: #1e2633; }
+  .ipad-fps-live {
+    position: fixed; z-index: 2000; top: calc(18px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left));
+    font: 600 12px/1 -apple-system, Arial, sans-serif; color: #cfe0ff; background: rgba(0,0,0,.45);
+    padding: 6px 8px; border-radius: 8px; pointer-events: none;
+  }
+  .ipad-fps-live[hidden] { display: none; }
+  .ipad-menu { position: fixed; inset: 0; z-index: 2500; background: rgba(3,6,12,.6); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .ipad-menu[hidden] { display: none; }
+  .ipad-menu-card { width: min(380px, 100%); background: #121a2e; border: 1px solid rgba(255,255,255,.08); border-radius: 22px; padding: 18px; color: #e8eefc; }
+  .ipad-menu-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 4px 4px 14px; }
+  .ipad-menu-head strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ipad-fps { font-size: 13px; color: #9fb0d0; white-space: nowrap; }
+  .ipad-item { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 15px 16px; border: 0; border-radius: 14px; background: rgba(255,255,255,.06); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .ipad-item:active { background: rgba(255,255,255,.12); }
+  .ipad-item.ipad-muted { color: #9fb0d0; font-weight: 500; }
+  .ipad-note { margin: 6px 4px 2px; font-size: 12px; color: #7d8db0; line-height: 1.4; }
+  .ipad-back { position: fixed; z-index: 2000; left: 12px; bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 0; background: #e94560; color: #fff; font-weight: 700; }
+  .ipad-back[hidden] { display: none; }
+  /* Hide the engine's own overlay buttons in the simple fullscreen view. */
+  html.ipad-simple .fullscreen-overlay { display: none !important; }
 </style>
 </head>
 <body>
@@ -1694,6 +1763,7 @@
     <script src="azahar_audio.js"></script>
     <script src="azahar_cpu_jit.js"></script>
     <script src="azahar_ui.js"></script>
+    <script src="ipad_shell.js"></script>
     <script src="azahar_input.js"></script>
     <script src="azahar_ai_player.js"></script>
     <script src="azahar_ai_planner.js"></script>

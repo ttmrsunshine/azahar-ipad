@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const DATABASE = 'azahar-web';
+    const DATABASE = 'azahar-web-ipad';
     const VERSION = 2;
     const STORE = 'saveStates';
     // When each slot was deleted, so LAN sync deletes it elsewhere instead

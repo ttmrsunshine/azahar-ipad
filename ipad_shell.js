@@ -1,0 +1,207 @@
+/**
+ * iPad edition: simple shell over the Azahar Web page.
+ * Start screen with one button -> pick a game -> it loads, starts and goes
+ * fullscreen by itself. A small menu offers save, sound, pause and exit.
+ * The full settings page stays reachable through "Erweitert".
+ */
+(function () {
+    'use strict';
+
+    const SIMPLE_KEY = 'ipad-simple-mode';
+    const $ = (id) => document.getElementById(id);
+    const romInput = $('rom-file');
+    const btnLoad = $('btn-load');
+    const statusEl = $('status');
+    const progressEl = $('progress');
+    const fpsEl = $('fps');
+    if (!romInput || !btnLoad) return;
+
+    let simple = true;
+    try { simple = localStorage.getItem(SIMPLE_KEY) !== '0'; } catch (_) {}
+
+    // Safe defaults chosen automatically: native resolution, no fast-forward,
+    // automatic renderer and CPU mode (the engine measures this device itself).
+    try {
+        localStorage.setItem('azahar-resolution-scale', '1');
+        localStorage.setItem('azahar-fast-forward', '1');
+        if (!localStorage.getItem('azahar-cpu-mode')) localStorage.setItem('azahar-cpu-mode', 'auto');
+    } catch (_) {}
+
+    const shell = document.createElement('div');
+    shell.id = 'ipad-shell';
+    shell.innerHTML = `
+      <div id="ipad-start" class="ipad-start">
+        <div class="ipad-card">
+          <div class="ipad-logo"><span>3DS</span></div>
+          <h1>Spiel starten</h1>
+          <p class="ipad-sub">Wähle deine eigene, entschlüsselte Spieldatei (.3ds, .cci, .cxi). Grafik und Leistung stellen sich automatisch ein.</p>
+          <label for="rom-file" class="ipad-primary" id="ipad-pick">Spiel öffnen</label>
+          <div class="ipad-status" id="ipad-status">Emulator wird vorbereitet …</div>
+          <div class="ipad-bar" id="ipad-bar" hidden><div></div></div>
+          <button type="button" class="ipad-link" id="ipad-advanced">Erweiterte Einstellungen</button>
+        </div>
+      </div>
+      <div id="ipad-fps-live" class="ipad-fps-live" hidden></div>
+      <button type="button" id="ipad-menu-btn" class="ipad-menu-btn" aria-label="Menü" hidden>
+        <span></span><span></span><span></span>
+      </button>
+      <div id="ipad-menu" class="ipad-menu" hidden>
+        <div class="ipad-menu-card">
+          <div class="ipad-menu-head">
+            <strong id="ipad-title">Spiel</strong>
+            <span id="ipad-fps" class="ipad-fps">– FPS</span>
+          </div>
+          <button type="button" class="ipad-item" id="ipad-resume">▶ Weiterspielen</button>
+          <button type="button" class="ipad-item" id="ipad-save">💾 Spielstand speichern</button>
+          <button type="button" class="ipad-item" id="ipad-sound">🔊 Ton: an</button>
+          <button type="button" class="ipad-item" id="ipad-other">📂 Anderes Spiel</button>
+          <button type="button" class="ipad-item ipad-muted" id="ipad-adv2">⚙ Erweiterte Einstellungen</button>
+          <p class="ipad-note" id="ipad-note">Das Spiel ist pausiert, solange dieses Menü offen ist.</p>
+        </div>
+      </div>
+      <button type="button" id="ipad-back" class="ipad-back" hidden>← Einfache Ansicht</button>`;
+    document.body.appendChild(shell);
+
+    const start = $('ipad-start');
+    const statusOut = $('ipad-status');
+    const bar = $('ipad-bar');
+    const menuBtn = $('ipad-menu-btn');
+    const menu = $('ipad-menu');
+    const backBtn = $('ipad-back');
+
+    function applyMode() {
+        document.documentElement.classList.toggle('ipad-simple', simple);
+        backBtn.hidden = simple;
+        if (!simple) { start.hidden = true; menuBtn.hidden = true; menu.hidden = true; $('ipad-fps-live').hidden = true; }
+        else if (!gameShown) start.hidden = false;
+        else menuBtn.hidden = false;
+    }
+    function setSimple(value) {
+        simple = value;
+        try { localStorage.setItem(SIMPLE_KEY, value ? '1' : '0'); } catch (_) {}
+        if (!value && window.AzaharFullscreen?.isActive()) window.AzaharFullscreen.exit();
+        if (value && gameShown) window.AzaharFullscreen?.enter();
+        applyMode();
+    }
+    $('ipad-advanced').addEventListener('click', () => setSimple(false));
+    $('ipad-adv2').addEventListener('click', () => { closeMenu(); setSimple(false); });
+    backBtn.addEventListener('click', () => setSimple(true));
+
+    // Mirror the page's status and progress onto the start screen.
+    function mirror() {
+        if (statusEl) {
+            let text = statusEl.textContent || '';
+            if (/Emulator ready|Choose a ROM/i.test(text)) text = 'Bereit – tippe auf „Spiel öffnen“.';
+            else if (/Copying ROM into browser storage/i.test(text)) text = 'Spiel wird in den Browser-Speicher kopiert … (nur beim ersten Mal)';
+            else if (/Booting game|Loading|Mount|ROM ready/i.test(text)) text = 'Spiel wird geladen …';
+            statusOut.textContent = text;
+            statusOut.classList.toggle('is-error', statusEl.classList.contains('error'));
+        }
+        if (progressEl) {
+            bar.hidden = progressEl.hidden;
+            const fill = bar.firstElementChild;
+            if (progressEl.hasAttribute('value')) {
+                fill.style.width = `${Math.max(2, Math.min(100, progressEl.value))}%`;
+                fill.classList.remove('indeterminate');
+            } else {
+                fill.style.width = '35%';
+                fill.classList.add('indeterminate');
+            }
+        }
+    }
+    if (statusEl) new MutationObserver(mirror).observe(statusEl, {childList: true, characterData: true, subtree: true, attributes: true});
+    if (progressEl) new MutationObserver(mirror).observe(progressEl, {attributes: true});
+    mirror();
+
+    // Picking a file starts the game as soon as the emulator can take it.
+    let autoStartTimer = 0;
+    romInput.addEventListener('change', () => {
+        if (!romInput.files || !romInput.files[0]) return;
+        $('ipad-title').textContent = romInput.files[0].name.replace(/\.[^.]+$/, '');
+        statusOut.textContent = 'Spiel wird vorbereitet …';
+        clearInterval(autoStartTimer);
+        const startedAt = Date.now();
+        autoStartTimer = setInterval(() => {
+            if (!btnLoad.disabled) {
+                clearInterval(autoStartTimer);
+                btnLoad.click();
+            } else if (Date.now() - startedAt > 120000) {
+                clearInterval(autoStartTimer);
+            }
+        }, 200);
+    });
+
+    // Once the game runs: hide the start screen and fill the display.
+    let gameShown = false;
+    setInterval(() => {
+        const ui = window.AzaharUI;
+        if (!ui) return;
+        if (!gameShown && ui.isRunning && ui.isRunning()) {
+            gameShown = true;
+            if (simple) {
+                start.hidden = true;
+                menuBtn.hidden = false;
+                window.AzaharFullscreen?.enter();
+            }
+        }
+        const live = $('ipad-fps-live');
+        const text = (fpsEl?.textContent || '').trim();
+        const m = /([\d.]+)\s*(?:game\s*)?FPS/i.exec(text) || /([\d.]+)/.exec(text);
+        live.hidden = !(simple && gameShown && menu.hidden && m);
+        const sp = /([\d.]+)%\s*speed/i.exec(text);
+        if (m) live.textContent = `${Math.round(parseFloat(m[1]))} FPS` + (sp ? ` · ${Math.round(parseFloat(sp[1]))} %` : '');
+    }, 300);
+
+    // Menu: pauses the game while open (saves battery, nothing is missed).
+    let pausedByMenu = false;
+    function openMenu() {
+        const ui = window.AzaharUI;
+        if (fpsEl) $('ipad-fps').textContent = (fpsEl.textContent || '').trim() || '– FPS';
+        if (ui?.isRunning?.()) { ui.stopRunning?.(); pausedByMenu = true; }
+        syncSound();
+        menu.hidden = false;
+    }
+    function closeMenu() {
+        menu.hidden = true;
+        if (pausedByMenu) { pausedByMenu = false; window.AzaharUI?.startRunning?.(); }
+    }
+    menuBtn.addEventListener('click', openMenu);
+    $('ipad-resume').addEventListener('click', closeMenu);
+    menu.addEventListener('click', (e) => { if (e.target === menu) closeMenu(); });
+
+    $('ipad-save').addEventListener('click', () => {
+        const btn = $('btn-save-state');
+        const note = $('ipad-note');
+        if (btn && !btn.disabled) {
+            btn.click();
+            note.textContent = 'Gespeichert in Slot 1. Laden: Erweiterte Einstellungen → Save States.';
+        } else {
+            note.textContent = 'Speichern geht gerade nicht (Spiel noch nicht bereit oder Browser-Speicher nicht verfügbar).';
+        }
+    });
+
+    function syncSound() {
+        const s = $('btn-sound');
+        if (!s) return;
+        const on = !/Off/i.test(s.textContent || '');
+        $('ipad-sound').textContent = on ? '🔊 Ton: an' : '🔇 Ton: aus';
+    }
+    $('ipad-sound').addEventListener('click', () => { $('btn-sound')?.click(); setTimeout(syncSound, 50); });
+    $('ipad-other').addEventListener('click', () => { closeMenu(); romInput.click(); });
+
+    // Battery: stop emulating while the tab is in the background.
+    let pausedByHide = false;
+    document.addEventListener('visibilitychange', () => {
+        const ui = window.AzaharUI;
+        if (!ui) return;
+        if (document.hidden) {
+            if (ui.isRunning?.()) { ui.stopRunning?.(); pausedByHide = true; }
+        } else if (pausedByHide) {
+            pausedByHide = false;
+            if (menu.hidden) ui.startRunning?.();
+            else pausedByMenu = true;
+        }
+    });
+
+    applyMode();
+})();
