@@ -19,6 +19,19 @@
     let simple = true;
     try { simple = localStorage.getItem(SIMPLE_KEY) !== '0'; } catch (_) {}
 
+    // "Low" preset chosen for the user (fps/speed over quality), applied once.
+    try {
+        if (localStorage.getItem('ipad-low-preset') !== '1') {
+            localStorage.setItem('ipad-low-preset', '1');
+            localStorage.setItem('ipad-cap30', '1');
+            localStorage.setItem('ipad-sharp', '0');
+            const a = JSON.parse(localStorage.getItem('azahar.audioSettings') || '{}');
+            a.stretching = false;
+            localStorage.setItem('azahar.audioSettings', JSON.stringify(a));
+        }
+        window.AzaharAudio?.setStretching?.(false);
+    } catch (_) {}
+
     // Safe defaults chosen automatically: native resolution, no fast-forward,
     // automatic renderer and CPU mode (the engine measures this device itself).
     try {
@@ -32,7 +45,7 @@
     const SHARP_KEY = 'ipad-sharp';
     let sharp = false;
     try { sharp = localStorage.getItem(SHARP_KEY) === '1'; } catch (_) {}
-    window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 1;
+    window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 0.5;
 
     // 30 FPS mode (default on): the emulator runs on every second refresh with a
     // longer work slice; see azahar_scheduler.js.
@@ -387,7 +400,7 @@
     $('ipad-sharp').addEventListener('click', () => {
         sharp = !sharp;
         try { localStorage.setItem(SHARP_KEY, sharp ? '1' : '0'); } catch (_) {}
-        window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 1;
+        window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 0.5;
         syncSharp();
     function syncCap() {
         $('ipad-cap').textContent = cap30 ? '🎯 30-FPS-Modus: an (empfohlen)' : '🎯 30-FPS-Modus: aus (60 Hz)';
@@ -400,10 +413,15 @@
 
     // ---- CPU clock per game ----
     const CPU_KEY = 'ipad-cpu-clock';
-    const CPU_STEPS = [0, 75, 50, 35, 25];
+    const CPU_STEPS = [50, 35, 25, 75, 0];
+    const CPU_DEFAULT = 50;
     function cpuMap() { try { return JSON.parse(localStorage.getItem(CPU_KEY) || '{}') || {}; } catch (_) { return {}; } }
     function gameId() { return window.AzaharUI?.getProgramId?.() || ''; }
-    function cpuFor(id) { return id ? (cpuMap()[id] || 0) : 0; }
+    function cpuFor(id) {
+        const v = id ? cpuMap()[id] : undefined;
+        if (v === 'auto') return 0;
+        return v || CPU_DEFAULT;
+    }
     function syncCpu() {
         const p = window.AZ_IPAD_CPU_CLOCK || 0;
         $('ipad-cpu').textContent = p ? `⚡ CPU-Takt: ${p} %` : '⚡ CPU-Takt: Auto';
@@ -415,11 +433,12 @@
     }
     $('ipad-cpu').addEventListener('click', () => {
         const cur = window.AZ_IPAD_CPU_CLOCK || 0;
-        const next = CPU_STEPS[(CPU_STEPS.indexOf(cur) + 1) % CPU_STEPS.length];
+        const i = CPU_STEPS.indexOf(cur);
+        const next = CPU_STEPS[(i < 0 ? 0 : i + 1) % CPU_STEPS.length];
         const id = gameId();
         if (id) {
             const m = cpuMap();
-            if (next) m[id] = next; else delete m[id];
+            m[id] = next || 'auto';
             try { localStorage.setItem(CPU_KEY, JSON.stringify(m)); } catch (_) {}
         }
         applyCpu(next);
