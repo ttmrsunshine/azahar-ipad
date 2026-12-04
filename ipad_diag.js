@@ -66,7 +66,7 @@
             `CPU-Takt: ${safe(() => JSON.stringify(ui.getCpuClock?.()))} · manuell: ${window.AZ_IPAD_CPU_CLOCK || 'Auto'}`,
             `CPU-JIT: ${safe(() => JSON.stringify(ui.getCpuJit?.()))}`,
             `Frame-Budget: ${safe(() => JSON.stringify(ui.getFrameBudget?.()))}`,
-            `30-FPS-Modus: ${window.AZ_FRAME_DIVIDER === 2 ? 'an' : 'aus'} · Pixel-Cap: ${window.AZ_IPAD_PIXEL_CAP}`,
+            `30-FPS-Modus: ${window.AZ_FRAME_DIVIDER === 2 ? 'an' : 'aus'} · Pixel-Cap: ${window.AZ_IPAD_PIXEL_CAP} · Grafik-Test: ${(() => { try { return localStorage.getItem('ipad-gfx') || 'hw'; } catch (_) { return '?'; } })()}`,
             `FPS-Zeile jetzt: ${(document.getElementById('fps')?.textContent || '').trim()}`,
             `Spiel-FPS (letzte 30 s): ${stats(recent, 'game')}`,
             `Tempo % (letzte 30 s): ${stats(recent, 'speed')}`,

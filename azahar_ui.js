@@ -2341,7 +2341,8 @@ void main() { frag_color = vec4(1.0); }`);
             watchdog: cpuJit.watchdog?.state }),
         getFrameBudget: () => ({ enabled: frameBudget.enabled, periodMs: frameBudget.periodMs,
             budgetMs: frameBudget.appliedMs, refreshes: frameBudget.refreshes,
-            span: frameBudget.span, speed: frameBudget.speed }),
+            span: frameBudget.span, speed: frameBudget.speed,
+            overheadMs: Math.round(frameBudget.overheadMs * 10) / 10 }),
     };
 
     // ── Auto-init on page load ───────────────────────────────────

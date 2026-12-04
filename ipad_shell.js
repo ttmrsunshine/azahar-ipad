@@ -19,6 +19,38 @@
     let simple = true;
     try { simple = localStorage.getItem(SIMPLE_KEY) !== '0'; } catch (_) {}
 
+    // Graphics variant test: which drawing path is fastest differs per device.
+    const GFX_KEY = 'ipad-gfx';
+    const GFX = {
+        hw: {label: 'Hardware-Shader (Standard)', param: null},
+        cpuvert: {label: 'CPU-Vertices', param: ['hwShader', '0']},
+        software: {label: 'Software (ohne Grafikkarte)', param: ['renderer', 'software']},
+    };
+    let gfx = 'hw';
+    try { gfx = localStorage.getItem(GFX_KEY) || 'hw'; } catch (_) {}
+    if (!GFX[gfx]) gfx = 'hw';
+    (function enforceGfx() {
+        const u = new URL(location.href);
+        if (u.searchParams.has('webgl2-fallback')) return;
+        let changed = false;
+        for (const k of ['hwShader', 'renderer']) {
+            const want = GFX[gfx].param && GFX[gfx].param[0] === k ? GFX[gfx].param[1] : null;
+            if (u.searchParams.get(k) !== want) {
+                if (want === null) u.searchParams.delete(k); else u.searchParams.set(k, want);
+                changed = true;
+            }
+        }
+        if (changed) location.replace(u.toString());
+    })();
+
+    // Second preset: full Retina drawing costs a lot in Safari; reset it once.
+    try {
+        if (localStorage.getItem('ipad-low-preset-2') !== '1') {
+            localStorage.setItem('ipad-low-preset-2', '1');
+            localStorage.setItem('ipad-sharp', '0');
+        }
+    } catch (_) {}
+
     // "Low" preset chosen for the user (fps/speed over quality), applied once.
     try {
         if (localStorage.getItem('ipad-low-preset') !== '1') {
@@ -91,6 +123,7 @@
           <button type="button" class="ipad-item" id="ipad-sound">🔊 Ton: an</button>
           <button type="button" class="ipad-item" id="ipad-cpu">⚡ CPU-Takt: Auto</button>
           <p class="ipad-note" id="ipad-cpu-note">Weniger CPU-Takt = das iPad muss weniger rechnen. Viele schwere Spiele (z. B. Mario Kart 7, Pokémon) laufen mit 50 % deutlich schneller; manche ruckeln dann im Spiel selbst. Wird pro Spiel gemerkt.</p>
+          <button type="button" class="ipad-item" id="ipad-gfx">🖥 Grafik: …</button>
           <button type="button" class="ipad-item" id="ipad-cap">🎯 30-FPS-Modus: an</button>
           <button type="button" class="ipad-item" id="ipad-sharp">🔋 Bild: Akku sparen</button>
           <button type="button" class="ipad-item" id="ipad-mp">👥 Mit Freund spielen (WLAN)</button>
@@ -305,6 +338,20 @@
         try { localStorage.setItem(CAP_KEY, cap30 ? '1' : '0'); } catch (_) {}
         window.AZ_FRAME_DIVIDER = cap30 ? 2 : 1;
         syncCap();
+
+    function syncGfx() { $('ipad-gfx').textContent = `🖥 Grafik: ${GFX[gfx].label}`; }
+    $('ipad-gfx').addEventListener('click', async () => {
+        const order = Object.keys(GFX);
+        const next = order[(order.indexOf(gfx) + 1) % order.length];
+        if (!confirm(`Grafik auf „${GFX[next].label}“ umstellen? Die Seite lädt neu und du musst das Spiel neu öffnen (vorher im Spiel speichern).`)) return;
+        try { await window.IpadSaves?.snapshot(); } catch (_) {}
+        try { localStorage.setItem(GFX_KEY, next); } catch (_) {}
+        const u = new URL(location.href);
+        for (const k of ['hwShader', 'renderer', 'play', 'webgl2-fallback']) u.searchParams.delete(k);
+        if (GFX[next].param) u.searchParams.set(GFX[next].param[0], GFX[next].param[1]);
+        location.assign(u.toString());
+    });
+    syncGfx();
 
     // ---- CPU clock per game ----
     const CPU_KEY = 'ipad-cpu-clock';
