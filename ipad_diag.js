@@ -13,6 +13,8 @@
         if (!ui?.isRunning?.()) return;
         const text = (document.getElementById('fps')?.textContent || '').trim();
         const num = (re) => { const m = re.exec(text); return m ? parseFloat(m[1]) : null; };
+        if (window.AzaharUI?.isPlaying && !window.AzaharUI.isPlaying()) return;
+        if (!document.getElementById('ipad-menu')?.hidden) return;
         samples.push({
             t: Math.round(performance.now() / 1000),
             game: num(/([\d.]+)\s*game\s*FPS/i) ?? num(/([\d.]+)\s*FPS/i),
@@ -71,6 +73,8 @@
             `Spiel-FPS (letzte 30 s): ${stats(recent, 'game')}`,
             `Tempo % (letzte 30 s): ${stats(recent, 'speed')}`,
             `Anzeige-FPS (letzte 30 s): ${stats(recent, 'display')}`,
+            `Hänger (Sekunden unter 5 FPS, letzte 30 s): ${recent.filter((x) => typeof x.game === 'number' && x.game < 5).length}`,
+            `Verlauf FPS (letzte 30 s): ${recent.map((x) => x.game ?? '-').join(' ')}`,
             `Einstellungen: ${JSON.stringify(ls)}`,
             '--- Log (Ende) ---',
             log.split('\n').slice(-80).join('\n'),

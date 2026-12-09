@@ -22,13 +22,17 @@
     // Graphics variant test: which drawing path is fastest differs per device.
     const GFX_KEY = 'ipad-gfx';
     const GFX = {
-        hw: {label: 'Hardware-Shader (Standard)', param: null},
-        cpuvert: {label: 'CPU-Vertices', param: ['hwShader', '0']},
+        cpuvert: {label: 'CPU-Vertices (Standard)', param: ['hwShader', '0']},
+        hw: {label: 'Hardware-Shader', param: null},
         software: {label: 'Software (ohne Grafikkarte)', param: ['renderer', 'software']},
     };
-    let gfx = 'hw';
-    try { gfx = localStorage.getItem(GFX_KEY) || 'hw'; } catch (_) {}
-    if (!GFX[gfx]) gfx = 'hw';
+    // Default: CPU vertices. Measured on iPad 9: the game runs at ~77 % speed on
+    // average but freezes whenever a new 3D scene appears, because Safari has to
+    // compile new GPU vertex shaders. With CPU vertices far fewer shaders are
+    // compiled, and the CPU has headroom (it runs at a reduced clock).
+    let gfx = 'cpuvert';
+    try { gfx = localStorage.getItem(GFX_KEY) || 'cpuvert'; } catch (_) {}
+    if (!GFX[gfx]) gfx = 'cpuvert';
     (function enforceGfx() {
         const u = new URL(location.href);
         if (u.searchParams.has('webgl2-fallback')) return;
