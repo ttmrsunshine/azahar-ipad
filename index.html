@@ -1,6 +1,24 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+  // iPad edition: one layout, fixed graphics path (CPU vertices). Set the
+  // engine's URL switch before anything loads, so the page never flashes.
+  (function () {
+    var u = new URL(location.href);
+    if (u.searchParams.get('hwShader') !== '0' && !u.searchParams.has('webgl2-fallback')) {
+      u.searchParams.set('hwShader', '0');
+      u.searchParams.delete('renderer');
+      location.replace(u.toString());
+    }
+    document.documentElement.classList.add('ipad-simple', 'ipad-booting');
+  })();
+</script>
+<style>
+  html.ipad-booting body > *:not(#ipad-shell) { visibility: hidden !important; }
+  html.ipad-booting body { background: #0b1020 !important; }
+</style>
+
   <link rel="icon" type="image/svg+xml" href="./app-icon.svg">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1803,6 +1821,7 @@
     <script src="azahar_romfs.js"></script>
     <script src="azahar_audio.js"></script>
     <script src="azahar_cpu_jit.js"></script>
+    <script src="ipad_config.js"></script>
     <script src="azahar_ui.js"></script>
     <script src="azahar_input.js"></script>
     <script src="azahar_ai_player.js"></script>

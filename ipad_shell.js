@@ -16,8 +16,8 @@
     const fpsEl = $('fps');
     if (!romInput || !btnLoad) return;
 
-    let simple = true;
-    try { simple = localStorage.getItem(SIMPLE_KEY) !== '0'; } catch (_) {}
+    // One layout only: the simple view is always on (no advanced page).
+    const simple = true;
 
     // Graphics variant test: which drawing path is fastest differs per device.
     const GFX_KEY = 'ipad-gfx';
@@ -30,9 +30,9 @@
     // average but freezes whenever a new 3D scene appears, because Safari has to
     // compile new GPU vertex shaders. With CPU vertices far fewer shaders are
     // compiled, and the CPU has headroom (it runs at a reduced clock).
-    let gfx = 'cpuvert';
-    try { gfx = localStorage.getItem(GFX_KEY) || 'cpuvert'; } catch (_) {}
-    if (!GFX[gfx]) gfx = 'cpuvert';
+    // Fixed for every device: no graphics setting for the user.
+    const gfx = 'cpuvert';
+    try { localStorage.removeItem(GFX_KEY); } catch (_) {}
     (function enforceGfx() {
         const u = new URL(location.href);
         if (u.searchParams.has('webgl2-fallback')) return;
@@ -79,15 +79,13 @@
     // Sharpness vs. battery: "sparsam" draws 1 pixel per CSS pixel instead of
     // the iPad's 2x Retina resolution (4x fewer pixels per frame for the GPU).
     const SHARP_KEY = 'ipad-sharp';
-    let sharp = false;
-    try { sharp = localStorage.getItem(SHARP_KEY) === '1'; } catch (_) {}
+    const sharp = false;
     window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 0.5;
 
     // 30 FPS mode (default on): the emulator runs on every second refresh with a
     // longer work slice; see azahar_scheduler.js.
     const CAP_KEY = 'ipad-cap30';
-    let cap30 = true;
-    try { cap30 = localStorage.getItem(CAP_KEY) !== '0'; } catch (_) {}
+    const cap30 = true;
     window.AZ_FRAME_DIVIDER = cap30 ? 2 : 1;
 
     const shell = document.createElement('div');
@@ -101,7 +99,6 @@
           <label for="rom-file" class="ipad-primary">Spiel öffnen</label>
           <div class="ipad-home-foot">
             <button type="button" class="ipad-link" id="ipad-diag-open">Diagnose</button>
-            <button type="button" class="ipad-link" id="ipad-advanced">Erweiterte Einstellungen</button>
           </div>
         </div>
         <div class="ipad-card" id="ipad-loading" hidden>
@@ -123,17 +120,11 @@
             <span id="ipad-fps" class="ipad-fps">– FPS</span>
           </div>
           <button type="button" class="ipad-item" id="ipad-resume">▶ Weiterspielen</button>
-          <button type="button" class="ipad-item" id="ipad-save">💾 Spielstand speichern</button>
-          <button type="button" class="ipad-item" id="ipad-sound">🔊 Ton: an</button>
-          <button type="button" class="ipad-item" id="ipad-cpu">⚡ CPU-Takt: Auto</button>
-          <p class="ipad-note" id="ipad-cpu-note">Weniger CPU-Takt = das iPad muss weniger rechnen. Viele schwere Spiele (z. B. Mario Kart 7, Pokémon) laufen mit 50 % deutlich schneller; manche ruckeln dann im Spiel selbst. Wird pro Spiel gemerkt.</p>
-          <button type="button" class="ipad-item" id="ipad-gfx">🖥 Grafik: …</button>
-          <button type="button" class="ipad-item" id="ipad-cap">🎯 30-FPS-Modus: an</button>
-          <button type="button" class="ipad-item" id="ipad-sharp">🔋 Bild: Akku sparen</button>
+          <button type="button" class="ipad-item" id="ipad-save">💾 Schnellspeichern</button>
+          <button type="button" class="ipad-item" id="ipad-load">📥 Schnellspeicherung laden</button>
           <button type="button" class="ipad-item" id="ipad-mp">👥 Mit Freund spielen (WLAN)</button>
           <button type="button" class="ipad-item" id="ipad-other">📂 Anderes Spiel</button>
           <button type="button" class="ipad-item" id="ipad-diag2">🩺 Diagnose (zum Senden)</button>
-          <button type="button" class="ipad-item ipad-muted" id="ipad-adv2">⚙ Erweiterte Einstellungen</button>
           <p class="ipad-note" id="ipad-note">Das Spiel ist pausiert, solange dieses Menü offen ist.</p>
         </div>
       </div>
@@ -169,8 +160,7 @@
             <button type="button" class="ipad-item" id="ipad-mp-close">Zurück zum Spiel</button>
           </div>
         </div>
-      </div>
-      <button type="button" id="ipad-back" class="ipad-back" hidden>← Einfache Ansicht</button>`;
+      </div>`;
     document.body.appendChild(shell);
 
     const start = $('ipad-start');
@@ -178,25 +168,13 @@
     const bar = $('ipad-bar');
     const menuBtn = $('ipad-menu-btn');
     const menu = $('ipad-menu');
-    const backBtn = $('ipad-back');
 
     function applyMode() {
-        document.documentElement.classList.toggle('ipad-simple', simple);
-        backBtn.hidden = simple;
-        if (!simple) { start.hidden = true; menuBtn.hidden = true; menu.hidden = true; $('ipad-fps-live').hidden = true; }
-        else if (!gameShown) start.hidden = false;
+        document.documentElement.classList.add('ipad-simple');
+        document.documentElement.classList.remove('ipad-booting');
+        if (!gameShown) start.hidden = false;
         else menuBtn.hidden = false;
     }
-    function setSimple(value) {
-        simple = value;
-        try { localStorage.setItem(SIMPLE_KEY, value ? '1' : '0'); } catch (_) {}
-        if (!value && window.AzaharFullscreen?.isActive()) window.AzaharFullscreen.exit();
-        if (value && gameShown) window.AzaharFullscreen?.enter();
-        applyMode();
-    }
-    $('ipad-advanced').addEventListener('click', () => setSimple(false));
-    $('ipad-adv2').addEventListener('click', () => { closeMenu(); setSimple(false); });
-    backBtn.addEventListener('click', () => setSimple(true));
 
     // Mirror the page's status and progress onto the start screen.
     let importing = false;
@@ -313,98 +291,29 @@
         const note = $('ipad-note');
         if (btn && !btn.disabled) {
             btn.click();
-            note.textContent = 'Gespeichert in Slot 1. Laden: Erweiterte Einstellungen → Save States.';
+            note.textContent = 'Gespeichert. Laden mit „Schnellspeicherung laden“.';
         } else {
             note.textContent = 'Speichern geht gerade nicht (Spiel noch nicht bereit oder Browser-Speicher nicht verfügbar).';
         }
     });
 
-    function syncSound() {
-        const s = $('btn-sound');
-        if (!s) return;
-        const on = !/Off/i.test(s.textContent || '');
-        $('ipad-sound').textContent = on ? '🔊 Ton: an' : '🔇 Ton: aus';
-    }
-    $('ipad-sound').addEventListener('click', () => { $('btn-sound')?.click(); setTimeout(syncSound, 50); });
-    function syncSharp() {
-        $('ipad-sharp').textContent = sharp ? '✨ Bild: Scharf (mehr Akku)' : '🔋 Bild: Akku sparen';
-    }
-    $('ipad-sharp').addEventListener('click', () => {
-        sharp = !sharp;
-        try { localStorage.setItem(SHARP_KEY, sharp ? '1' : '0'); } catch (_) {}
-        window.AZ_IPAD_PIXEL_CAP = sharp ? 0 : 0.5;
-        syncSharp();
-    function syncCap() {
-        $('ipad-cap').textContent = cap30 ? '🎯 30-FPS-Modus: an (empfohlen)' : '🎯 30-FPS-Modus: aus (60 Hz)';
-    }
-    $('ipad-cap').addEventListener('click', () => {
-        cap30 = !cap30;
-        try { localStorage.setItem(CAP_KEY, cap30 ? '1' : '0'); } catch (_) {}
-        window.AZ_FRAME_DIVIDER = cap30 ? 2 : 1;
-        syncCap();
+    $('ipad-load').addEventListener('click', () => {
+        const id = window.AzaharUI?.getProgramId?.();
+        const entries = [...document.querySelectorAll('#save-state-list .save-entry')]
+            .filter((e) => !id || e.dataset.programId === id);
+        const btn = entries[0]?.querySelector('button[data-action="load"]');
+        if (btn) { btn.click(); $('ipad-note').textContent = 'Spielstand geladen.'; closeMenu(); }
+        else $('ipad-note').textContent = 'Für dieses Spiel gibt es noch keine Schnellspeicherung.';
+    });
 
-    function syncGfx() { $('ipad-gfx').textContent = `🖥 Grafik: ${GFX[gfx].label}`; }
-    $('ipad-gfx').addEventListener('click', async () => {
-        const order = Object.keys(GFX);
-        const next = order[(order.indexOf(gfx) + 1) % order.length];
-        if (!confirm(`Grafik auf „${GFX[next].label}“ umstellen? Die Seite lädt neu und du musst das Spiel neu öffnen (vorher im Spiel speichern).`)) return;
-        try { await window.IpadSaves?.snapshot(); } catch (_) {}
-        try { localStorage.setItem(GFX_KEY, next); } catch (_) {}
-        const u = new URL(location.href);
-        for (const k of ['hwShader', 'renderer', 'play', 'webgl2-fallback']) u.searchParams.delete(k);
-        if (GFX[next].param) u.searchParams.set(GFX[next].param[0], GFX[next].param[1]);
-        location.assign(u.toString());
-    });
-    syncGfx();
+    // Sound is always off (fixed setting).
+    function forceMute() {
+        try { window.AzaharAudio?.setMuted?.(true); } catch (_) {}
+        window.AZ_IPAD_CPU_CLOCK = 0;
+    }
+    forceMute();
+    setTimeout(forceMute, 3000);
 
-    // ---- CPU clock per game ----
-    const CPU_KEY = 'ipad-cpu-clock';
-    const CPU_STEPS = [50, 35, 25, 75, 0];
-    const CPU_DEFAULT = 50;
-    function cpuMap() { try { return JSON.parse(localStorage.getItem(CPU_KEY) || '{}') || {}; } catch (_) { return {}; } }
-    function gameId() { return window.AzaharUI?.getProgramId?.() || ''; }
-    function cpuFor(id) {
-        const v = id ? cpuMap()[id] : undefined;
-        if (v === 'auto') return 0;
-        return v || CPU_DEFAULT;
-    }
-    function syncCpu() {
-        const p = window.AZ_IPAD_CPU_CLOCK || 0;
-        $('ipad-cpu').textContent = p ? `⚡ CPU-Takt: ${p} %` : '⚡ CPU-Takt: Auto';
-    }
-    function applyCpu(p) {
-        const r = window.AzaharUI?.setCpuClockManual?.(p);
-        if (r === -1) window.AZ_IPAD_CPU_CLOCK = p;
-        syncCpu();
-    }
-    $('ipad-cpu').addEventListener('click', () => {
-        const cur = window.AZ_IPAD_CPU_CLOCK || 0;
-        const i = CPU_STEPS.indexOf(cur);
-        const next = CPU_STEPS[(i < 0 ? 0 : i + 1) % CPU_STEPS.length];
-        const id = gameId();
-        if (id) {
-            const m = cpuMap();
-            m[id] = next || 'auto';
-            try { localStorage.setItem(CPU_KEY, JSON.stringify(m)); } catch (_) {}
-        }
-        applyCpu(next);
-    });
-    syncCpu();
-    // Apply the remembered clock once the game is known.
-    let cpuApplied = false;
-    setInterval(() => {
-        if (cpuApplied || !window.AzaharUI?.isRunning?.()) return;
-        const id = gameId();
-        if (!id) return;
-        cpuApplied = true;
-        const p = cpuFor(id);
-        if (p) { applyCpu(p); window.AzaharUI?.log?.(`CPU-Takt für dieses Spiel: ${p} %`); }
-    }, 1000);
-    });
-    syncCap();
-        window.dispatchEvent(new Event('resize'));
-    });
-    syncSharp();
     async function goHome() {
         $('ipad-note').textContent = 'Spielstand wird gesichert …';
         try { await window.IpadSaves?.snapshot(); } catch (_) {}

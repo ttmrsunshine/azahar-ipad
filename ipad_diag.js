@@ -76,6 +76,20 @@
             `Hänger (Sekunden unter 5 FPS, letzte 30 s): ${recent.filter((x) => typeof x.game === 'number' && x.game < 5).length}`,
             `Verlauf FPS (letzte 30 s): ${recent.map((x) => x.game ?? '-').join(' ')}`,
             `Einstellungen: ${JSON.stringify(ls)}`,
+            `Engine-Config: ${safe(() => {
+                const FS = ui.getModule?.()?.FS;
+                if (!FS) return '-';
+                const ini = FS.readFile('/home/web_user/.config/azahar-emu/sdl2-config.ini', {encoding: 'utf8'});
+                return ini.split('\n').filter((l) => /^(shaders_accurate_mul|use_disk_shader_cache|disable_right_eye_render|render_3d|use_hw_shader|resolution_factor|volume|async_shader_compilation)\s*=/.test(l)).join(' · ');
+            })}`,
+            `Shader-Cache: ${safe(() => {
+                const FS = ui.getModule?.()?.FS;
+                if (!FS) return '-';
+                const out = [];
+                const walk = (d) => { for (const n of FS.readdir(d)) { if (n === '.' || n === '..') continue; const p = `${d}/${n}`; const st = FS.stat(p); if (FS.isDir(st.mode)) walk(p); else out.push(`${p.split('/').slice(-2).join('/')} ${st.size}B`); } };
+                try { walk('/home/web_user/.local/share/azahar-emu/shaders'); } catch (_) { return 'kein Ordner'; }
+                return out.join(', ') || 'leer';
+            })}`,
             '--- Log (Ende) ---',
             log.split('\n').slice(-80).join('\n'),
         ];

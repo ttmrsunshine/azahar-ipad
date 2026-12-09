@@ -1466,6 +1466,8 @@ void main() { frag_color = vec4(1.0); }`);
         try {
             if (!wasmModule) await loadWasmModule();
             await yieldToBrowser();
+            // iPad edition: write fixed engine settings before the config is read.
+            try { window.AzaharPreInit?.(wasmModule); } catch (error) { log(`Pre-init failed: ${error.message}`); }
             const result = wasmModule._azahar_init();
             // Apply saved buffer and stretching choices before a title loads.
             window.AzaharAudio?.bindModule(wasmModule);
