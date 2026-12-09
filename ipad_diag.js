@@ -122,16 +122,30 @@
     panel.querySelector('#ipad-diag-refresh').addEventListener('click', refresh);
     panel.querySelector('#ipad-diag-close').addEventListener('click', () => { panel.hidden = true; });
     panel.querySelector('#ipad-diag-copy').addEventListener('click', async (e) => {
-        refresh();
         try { await navigator.clipboard.writeText(ta.value); e.target.textContent = '✔ Kopiert'; }
         catch (_) { ta.focus(); ta.select(); document.execCommand?.('copy'); e.target.textContent = '✔ Markiert'; }
         setTimeout(() => { e.target.textContent = '📋 Kopieren'; }, 1500);
     });
     panel.querySelector('#ipad-diag-share').addEventListener('click', async () => {
-        refresh();
         if (navigator.share) { try { await navigator.share({text: ta.value}); } catch (_) {} }
         else panel.querySelector('#ipad-diag-copy').click();
     });
 
-    window.IpadDiag = { open() { refresh(); panel.hidden = false; }, report };
+    // Keep the latest report, so it can be copied from the start screen even
+    // after a crash or when the in-game menu cannot be reached.
+    setInterval(() => {
+        if (!window.AzaharUI?.isRunning?.()) return;
+        try { localStorage.setItem('ipad-last-diag', report()); } catch (_) {}
+    }, 10000);
+
+    window.IpadDiag = {
+        open() { refresh(); panel.hidden = false; },
+        openLast() {
+            let last = '';
+            try { last = localStorage.getItem('ipad-last-diag') || ''; } catch (_) {}
+            ta.value = last ? '(Letzte gespeicherte Diagnose aus dem Spiel)\n' + last : report();
+            panel.hidden = false;
+        },
+        report,
+    };
 })();

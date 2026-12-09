@@ -98,7 +98,7 @@
           <p class="ipad-sub">Wähle deine eigene, entschlüsselte Spieldatei (.3ds, .cci, .cxi oder .cia). Spielstände im Spiel bleiben gespeichert.</p>
           <label for="rom-file" class="ipad-primary">Spiel öffnen</label>
           <div class="ipad-home-foot">
-            <button type="button" class="ipad-link" id="ipad-diag-open">Diagnose</button>
+            <button type="button" class="ipad-link" id="ipad-diag-open">Letzte Diagnose kopieren</button>
           </div>
         </div>
         <div class="ipad-card" id="ipad-loading" hidden>
@@ -277,7 +277,6 @@
         const ui = window.AzaharUI;
         if (fpsEl) $('ipad-fps').textContent = (fpsEl.textContent || '').trim() || '– FPS';
         if (ui?.isRunning?.()) { ui.stopRunning?.(); pausedByMenu = true; }
-        syncSound();
         menu.hidden = false;
     }
     function closeMenu() {
@@ -326,7 +325,7 @@
         location.assign(u.toString());
     }
     $('ipad-other').addEventListener('click', goHome);
-    $('ipad-diag-open').addEventListener('click', () => window.IpadDiag?.open());
+    $('ipad-diag-open').addEventListener('click', () => window.IpadDiag?.openLast());
     $('ipad-diag2').addEventListener('click', () => { closeMenu(); window.IpadDiag?.open(); });
     $('ipad-cancel').addEventListener('click', goHome);
 
