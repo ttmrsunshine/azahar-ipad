@@ -284,7 +284,9 @@
         menu.hidden = true;
         if (pausedByMenu) { pausedByMenu = false; window.AzaharUI?.startRunning?.(); }
     }
-    menuBtn.addEventListener('click', openMenu);
+    // React on touch-down: a 'click' can be delayed or lost while the game keeps
+    // the page busy.
+    menuBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (menu.hidden) openMenu(); });
     $('ipad-resume').addEventListener('click', closeMenu);
     menu.addEventListener('click', (e) => { if (e.target === menu) closeMenu(); });
 
@@ -318,7 +320,7 @@
 
     async function goHome() {
         $('ipad-note').textContent = 'Spielstand wird gesichert …';
-        try { await window.IpadSaves?.snapshot(); } catch (_) {}
+        try { await window.IpadSaves?.snapshot(true); } catch (_) {}
         const u = new URL(location.href);
         u.searchParams.delete('play');
         location.assign(u.toString());

@@ -16,13 +16,6 @@
     var stop = function (e) { e.preventDefault(); };
     document.addEventListener('gesturestart', stop, { passive: false });
     document.addEventListener('gesturechange', stop, { passive: false });
-    document.addEventListener('dblclick', stop, { passive: false });
-    var lastTouchEnd = 0;
-    document.addEventListener('touchend', function (e) {
-      var now = Date.now();
-      if (now - lastTouchEnd < 350 && !(e.target.closest && e.target.closest('input, textarea, select'))) e.preventDefault();
-      lastTouchEnd = now;
-    }, { passive: false });
   })();
 </script>
 <style>

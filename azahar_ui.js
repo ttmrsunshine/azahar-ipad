@@ -1940,6 +1940,8 @@ void main() { frag_color = vec4(1.0); }`);
         // Elsewhere never give the core less than half of the span.
         const floor = (highRefresh ? refreshes * period * 0.5 : 14) * share;
         budget = Math.min(30, Math.max(floor, budget));
+        // iPad edition: leave the page ~9 ms of every 33 ms for taps and menus.
+        if (divider > 1) budget = Math.min(budget, 24);
         fb.budgetMs = budget;
         if (Math.abs(budget - fb.appliedMs) >= 0.25) {
             fb.appliedMs = wasmModule._azahar_set_work_budget_ms(budget);

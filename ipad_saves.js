@@ -71,7 +71,12 @@
         restoreInto(module, await loaded);
     }
 
-    function collect(FS) {
+    // The shader cache grows while playing; copying it every 30 s stalled the
+    // game and used a lot of memory. It is only saved when leaving the page.
+    const SHADERS = /\/shaders\//i;
+    let lastShaderSnapshot = null;
+
+    function collect(FS, withShaders) {
         const files = [];
         const walk = (dir) => {
             let names;
@@ -83,6 +88,7 @@
                 try { st = FS.stat(path); } catch (_) { continue; }
                 if (FS.isDir(st.mode)) { walk(path); continue; }
                 if (!FS.isFile(st.mode) || st.size > MAX_FILE || SKIP.test(path)) continue;
+                if (!withShaders && SHADERS.test(path)) continue;
                 try { files.push({path, data: FS.readFile(path), mtime: +st.mtime || 0, size: st.size}); } catch (_) {}
             }
         };
@@ -91,13 +97,20 @@
     }
 
     let saving = null;
-    async function snapshot() {
+    async function snapshot(withShaders = false) {
         const module = getModule();
         if (!module || !restored) return false;
         if (saving) return saving;
         saving = (async () => {
             try {
-                const files = collect(module.FS);
+                let files = collect(module.FS, withShaders);
+                if (withShaders) lastShaderSnapshot = files.filter((f) => SHADERS.test(f.path));
+                else if (lastShaderSnapshot) files = files.concat(lastShaderSnapshot);
+                else {
+                    // Keep the shader files that were restored at start.
+                    const prev = await loaded;
+                    files = files.concat((prev?.files || []).filter((f) => SHADERS.test(f.path)));
+                }
                 const signature = files.map((f) => `${f.path}:${f.size}:${f.mtime}`).join('|');
                 if (signature === lastSignature) return true;
                 await dbPut({savedAt: Date.now(), files});
@@ -132,9 +145,10 @@
     }
     if (!wrapLoader()) document.addEventListener('DOMContentLoaded', wrapLoader);
 
-    setInterval(() => { if (window.AzaharUI?.isRunning?.()) void snapshot(); }, 30000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) void snapshot(); });
-    window.addEventListener('pagehide', () => { void snapshot(); });
+    // Game saves every 2 minutes (small); everything incl. shaders on leaving.
+    setInterval(() => { if (window.AzaharUI?.isRunning?.()) void snapshot(false); }, 120000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) void snapshot(true); });
+    window.addEventListener('pagehide', () => { void snapshot(true); });
 
     window.IpadSaves = {snapshot, restore};
 })();
