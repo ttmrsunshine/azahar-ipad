@@ -25,13 +25,15 @@
         if (samples.length > 120) samples.shift();
     }, 1000);
 
+    // Never create a WebGL context here: Safari allows only a few per page and
+    // drops the oldest one, which is the game's (the game froze and crashed
+    // when the diagnostics were opened). Read the name from the engine's log.
     function gpuName() {
         try {
-            const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
-            if (!gl) return 'kein WebGL';
-            const ext = gl.getExtension('WEBGL_debug_renderer_info');
-            return ext ? `${gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)} / ${gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)}` : gl.getParameter(gl.RENDERER);
-        } catch (e) { return `Fehler: ${e.message}`; }
+            const log = String(window.AzaharUI?.getLog?.() || '');
+            const m = /WebGL2 adapter: ([^\n]+)/.exec(log) || /WebGL renderer: ([^\n]+)/.exec(log);
+            return m ? m[1].trim() : 'unbekannt';
+        } catch (_) { return 'unbekannt'; }
     }
 
     function stats(list, key) {
