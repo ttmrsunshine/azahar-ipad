@@ -1891,7 +1891,14 @@ void main() { frag_color = vec4(1.0); }`);
             }
             return;
         }
-        const period = fb.periodMs;
+        // iPad edition: in the 30 FPS mode (AZ_FRAME_DIVIDER = 2) a callback runs
+        // every second refresh. The shortest measured gap can still be a single
+        // refresh (a long callback makes the next one land early), which left the
+        // core about 19 ms of work in every 33 ms. Use the real callback period.
+        const divider = Math.max(1, Math.floor(Number(window.AZ_FRAME_DIVIDER) || 1));
+        const period = divider > 1
+            ? Math.max(fb.periodMs, divider * Math.min(fb.periodMs, 1000 / 60))
+            : fb.periodMs;
         const highRefresh = period < 12;
         const spanRefreshes = Math.max(1, Math.round((1000 / 60) / period));
         const saturated = stepMs >= fb.budgetMs - 0.5;

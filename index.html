@@ -12,6 +12,15 @@
       location.replace(u.toString());
     }
     document.documentElement.classList.add('ipad-simple', 'ipad-booting');
+    // Safari reports at most 4 cores on iPad; the iPad 9 (A13) has 6. The engine
+    // sizes its parallel vertex pool from this (half the cores minus one), so 4
+    // gave it one helper thread. Report 6 on Apple touch devices that say 4.
+    try {
+      var isAppleTouch = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+      if (isAppleTouch && navigator.hardwareConcurrency === 4) {
+        Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: function () { return 6; }, configurable: true });
+      }
+    } catch (e) {}
   })();
 </script>
 <style>

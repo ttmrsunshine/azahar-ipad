@@ -266,7 +266,9 @@
         live.hidden = !(simple && gameShown && menu.hidden && m);
         const sp = /([\d.]+)%\s*speed/i.exec(text);
         const cpuP = window.AZ_IPAD_CPU_CLOCK;
-        if (m) live.textContent = `${Math.round(parseFloat(m[1]))} FPS` + (sp ? ` · ${Math.round(parseFloat(sp[1]))} % Tempo` : '') + (cpuP ? ` · CPU ${cpuP} %` : '');
+        const disp = /([\d.]+)\s*display\s*FPS/i.exec(text);
+        if (m) live.textContent = (disp ? `Bild ${Math.round(parseFloat(disp[1]))} FPS` : `${Math.round(parseFloat(m[1]))} FPS`)
+            + (sp ? ` · Tempo ${Math.round(parseFloat(sp[1]))} %` : '');
     }, 300);
 
     // Menu: pauses the game while open (saves battery, nothing is missed).

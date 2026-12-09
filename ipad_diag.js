@@ -59,7 +59,7 @@
             `Zeit: ${new Date().toISOString()}`,
             `Seite: ${location.pathname}${location.search}`,
             `Gerät/Browser: ${navigator.userAgent}`,
-            `Kerne: ${navigator.hardwareConcurrency || '?'} · RAM-Angabe: ${navigator.deviceMemory || '?'} GB · Bildschirm: ${screen.width}x${screen.height} @${devicePixelRatio}x`,
+            `Kerne (an Engine gemeldet): ${navigator.hardwareConcurrency || '?'} · RAM-Angabe: ${navigator.deviceMemory || '?'} GB · Bildschirm: ${screen.width}x${screen.height} @${devicePixelRatio}x`,
             `crossOriginIsolated (Threads): ${window.crossOriginIsolated}`,
             `GPU: ${gpuName()}`,
             `Renderer aktiv: ${safe(() => ui.getPlayableSource?.().renderer ?? '?')}`,
