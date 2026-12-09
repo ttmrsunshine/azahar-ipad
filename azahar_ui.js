@@ -1940,8 +1940,10 @@ void main() { frag_color = vec4(1.0); }`);
         // Elsewhere never give the core less than half of the span.
         const floor = (highRefresh ? refreshes * period * 0.5 : 14) * share;
         budget = Math.min(30, Math.max(floor, budget));
-        // iPad edition: leave the page ~9 ms of every 33 ms for taps and menus.
-        if (divider > 1) budget = Math.min(budget, 24);
+        // iPad edition: in the 30 FPS mode the core may use up to 30 of every
+        // 33 ms (measured: the 24 ms cap held Mario Kart 7 at ~69 % speed with
+        // the budget saturated). The menu opens on touch-down, so ~3 ms is enough.
+        if (divider > 1) budget = Math.min(budget, 30);
         fb.budgetMs = budget;
         if (Math.abs(budget - fb.appliedMs) >= 0.25) {
             fb.appliedMs = wasmModule._azahar_set_work_budget_ms(budget);
