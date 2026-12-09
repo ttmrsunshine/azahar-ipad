@@ -12,6 +12,15 @@
       location.replace(u.toString());
     }
     document.documentElement.classList.add('ipad-simple', 'ipad-booting');
+    // Safari reports 4 cores on iPad; the iPad 9 (A13) has 6. The engine sizes
+    // its parallel vertex pool from this (half the cores minus one): 4 -> one
+    // helper, 6 -> two. Report 6 on Apple touch devices that say 4.
+    try {
+      if (/iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 &&
+          navigator.hardwareConcurrency === 4) {
+        Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: function () { return 6; }, configurable: true });
+      }
+    } catch (e) {}
     // Safari ignores user-scalable=no; block its zoom gestures directly.
     var stop = function (e) { e.preventDefault(); };
     document.addEventListener('gesturestart', stop, { passive: false });
