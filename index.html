@@ -12,20 +12,26 @@
       location.replace(u.toString());
     }
     document.documentElement.classList.add('ipad-simple', 'ipad-booting');
-    // Safari reports at most 4 cores on iPad; the iPad 9 (A13) has 6. The engine
-    // sizes its parallel vertex pool from this (half the cores minus one), so 4
-    // gave it one helper thread. Report 6 on Apple touch devices that say 4.
-    try {
-      var isAppleTouch = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-      if (isAppleTouch && navigator.hardwareConcurrency === 4) {
-        Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: function () { return 6; }, configurable: true });
-      }
-    } catch (e) {}
+    // Safari ignores user-scalable=no; block its zoom gestures directly.
+    var stop = function (e) { e.preventDefault(); };
+    document.addEventListener('gesturestart', stop, { passive: false });
+    document.addEventListener('gesturechange', stop, { passive: false });
+    document.addEventListener('dblclick', stop, { passive: false });
+    var lastTouchEnd = 0;
+    document.addEventListener('touchend', function (e) {
+      var now = Date.now();
+      if (now - lastTouchEnd < 350 && !(e.target.closest && e.target.closest('input, textarea, select'))) e.preventDefault();
+      lastTouchEnd = now;
+    }, { passive: false });
   })();
 </script>
 <style>
   html.ipad-booting body > *:not(#ipad-shell) { visibility: hidden !important; }
   html.ipad-booting body { background: #0b1020 !important; }
+  /* No double-tap or pinch zoom anywhere (taps on A were zooming the page). */
+  html, body, * { touch-action: manipulation; }
+  #touch-controls, #touch-controls *, .touch-controls, .touch-controls *, canvas { touch-action: none !important; }
+  html, body { -webkit-text-size-adjust: 100%; }
 </style>
 
   <link rel="icon" type="image/svg+xml" href="./app-icon.svg">
@@ -1297,7 +1303,7 @@
   .ipad-row { display: flex; gap: 8px; }
   .ipad-row .ipad-item { flex: 1; text-align: center; }
   .ipad-row[hidden] { display: none; }
-  .ipad-input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 13px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.3); color: #fff; font: 15px -apple-system, Arial, sans-serif; resize: vertical; }
+  .ipad-input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 13px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.3); color: #fff; font: 16px -apple-system, Arial, sans-serif; resize: vertical; }
   #ipad-mp-panel .ipad-menu-card { max-height: 90dvh; overflow: auto; }
   .ipad-section { margin: 14px 4px 8px; font-size: 13px; font-weight: 700; color: #cfe0ff; text-transform: uppercase; letter-spacing: .04em; }
   .ipad-list { list-style: none; margin: 0 0 8px; padding: 0; }
@@ -1334,7 +1340,7 @@
   .ipad-logo.has-img { background: none; box-shadow: 0 12px 30px rgba(0,0,0,.4); overflow: hidden; }
   .ipad-logo img { width: 100%; height: 100%; image-rendering: pixelated; }
   .ipad-diag-card { width: min(640px, 100%); }
-  .ipad-diag-text { height: 40vh; font: 11px/1.35 ui-monospace, Menlo, monospace; white-space: pre; }
+  .ipad-diag-text { height: 40vh; font: 16px/1.3 ui-monospace, Menlo, monospace; white-space: pre; }
   .ipad-back { position: fixed; z-index: 2000; left: 12px; bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 0; background: #e94560; color: #fff; font-weight: 700; }
   .ipad-back[hidden] { display: none; }
   /* Hide the engine's own overlay buttons in the simple fullscreen view. */
