@@ -8,6 +8,11 @@
     'use strict';
 
     const SIMPLE_KEY = 'ipad-simple-mode';
+    // Deploy version (the Pages workflow stamps ?v=<commit> on this script).
+    const VERSION = (() => {
+        try { return new URL(document.currentScript.src).searchParams.get('v') || 'lokal'; } catch (_) { return '?'; }
+    })();
+    window.AZ_IPAD_VERSION = VERSION;
     const $ = (id) => document.getElementById(id);
     const romInput = $('rom-file');
     const btnLoad = $('btn-load');
@@ -97,6 +102,7 @@
           <h1>Spiel starten</h1>
           <p class="ipad-sub">Wähle deine eigene, entschlüsselte Spieldatei (.3ds, .cci, .cxi oder .cia). Spielstände im Spiel bleiben gespeichert.</p>
           <label for="rom-file" class="ipad-primary">Spiel öffnen</label>
+          <div class="ipad-version">Version ${VERSION}</div>
           <div class="ipad-home-foot">
             <button type="button" class="ipad-link" id="ipad-diag-open">Letzte Diagnose kopieren</button>
           </div>
